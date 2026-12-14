@@ -9,6 +9,10 @@ import { formatTime } from '../game/useGame';
 import { navigate } from '../router';
 import { CaseCover } from './CaseCard';
 import { Icon } from './Icon';
+import { EXPRES } from '../data/expres';
+import { expresId } from '../engine/variant';
+import { EXPRES_LEVEL } from '../data/labels';
+import { Goals, RankLadder, RankStrip } from './meta/Rank';
 
 const best = (c?: CaseProgress) => c?.bestTime ?? (c?.solved ? c.time : undefined);
 const median = (xs: number[]) => {
@@ -29,6 +33,8 @@ export function Stats() {
   const totalTime = Object.values(store).reduce((a, c) => a + (c.time ?? 0), 0);
   const last30 = Array.from({ length: 30 }, (_, k) => addDays(today, k - 29));
   const got = ACHIEVEMENTS.filter((a) => unlocked[a.id]).length;
+  const xSolved = EXPRES.filter((e) => wasSolved(store[expresId(e)]));
+  const xTimes = xSolved.map((e) => best(store[expresId(e)])!).filter((t) => t != null);
 
   return (
     <div className="stats-page">
@@ -38,15 +44,32 @@ export function Stats() {
         <div className="tiles">
           <div className="tile"><strong>{solved.length}<small>/{PUZZLES.length}</small></strong><span>casos resueltos</span></div>
           <div className="tile"><strong>{stars}<small>/{PUZZLES.length * 3}</small></strong><span>estrellas</span></div>
-          <div className="tile tile--fire"><strong>🔥 {streak.current}</strong><span>racha del caso del día (mejor: {streak.best})</span></div>
+          <div className="tile"><strong>{xSolved.length}<small>/{EXPRES.length}</small></strong><span>casos exprés</span></div>
+          <div className="tile tile--fire"><strong>🔥 {streak.current}</strong><span>racha de días (mejor: {streak.best})</span></div>
           <div className="tile"><strong>{got}<small>/{ACHIEVEMENTS.length}</small></strong><span>logros</span></div>
           <div className="tile"><strong>{formatTime(totalTime)}</strong><span>tiempo investigando</span></div>
         </div>
       </section>
 
       <section className="stats-block">
+        <h2 className="stats-block__title">Rango de detective</h2>
+        <RankStrip />
+        <p className="muted small">Todo lo que resuelves da puntos: más cuanto más difícil es el caso y con más estrellas lo cierras. Los casos del día dan un extra si los resuelves en su día.</p>
+        <RankLadder />
+        <h3 className="stats-block__sub">Lo siguiente</h3>
+        <Goals max={4} />
+      </section>
+
+      <section className="stats-block">
         <h2 className="stats-block__title">Por temporada</h2>
         <div className="season-stats">
+          <div className="season-stat" style={{ ['--lvl' as string]: EXPRES_LEVEL.color }}>
+            <span className="season-stat__name"><span className="lvl-dot" /> Exprés</span>
+            <span className="season-stat__bar"><span style={{ width: `${(xSolved.length / EXPRES.length) * 100}%` }} /></span>
+            <span className="season-stat__nums">
+              {xSolved.length}/{EXPRES.length}{xTimes.length ? ` · mediana ${formatTime(median(xTimes)!)} · mejor ${formatTime(Math.min(...xTimes))}` : ''}
+            </span>
+          </div>
           {LEVELS.map((l) => {
             const list = PUZZLES.filter((p) => p.level === l.level);
             const done = list.filter((p) => wasSolved(store[p.id]));
@@ -67,11 +90,11 @@ export function Stats() {
       </section>
 
       <section className="stats-block">
-        <h2 className="stats-block__title">Caso del día · últimos 30 días</h2>
-        <div className="heat" role="img" aria-label={`Has resuelto ${last30.filter((d) => solvedOnDay(store, d)).length} de los últimos 30 casos del día en su día`}>
+        <h2 className="stats-block__title">Casos del día · últimos 30 días</h2>
+        <div className="heat" role="img" aria-label={`Has resuelto algún caso del día en ${last30.filter((d) => solvedOnDay(store, d)).length} de los últimos 30 días`}>
           {last30.map((d) => {
-            const c = store[`d-${d}`];
-            const st = solvedOnDay(store, d) ? 'onday' : wasSolved(c) ? 'late' : c?.board ? 'playing' : 'none';
+            const c = store[`d-${d}`], x = store[`xd-${d}`];
+            const st = solvedOnDay(store, d) ? 'onday' : wasSolved(c) || wasSolved(x) ? 'late' : c?.board || x?.board ? 'playing' : 'none';
             return <span key={d} className={`heat__day heat__day--${st}${d === today ? ' is-today' : ''}`} title={`${d.split('-').reverse().join('/')}`} />;
           })}
         </div>

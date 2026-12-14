@@ -57,6 +57,9 @@ function noise(dur: number, gain = 0.08, delay = 0, hp = 1200) {
 
 function buzz(ms: number | number[]) {
   if (!hapticsOn) return;
+  // Sin un toque previo el navegador bloquea la vibración (y lo anota como error en la consola).
+  const act = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  if (act && !act.hasBeenActive) return;
   try {
     navigator.vibrate?.(ms);
   } catch {

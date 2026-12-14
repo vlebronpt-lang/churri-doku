@@ -3,7 +3,6 @@ import { dailyInput, type DailyEntry } from '../engine/variant';
 import { roomPhrase, withPrep } from '../engine/text';
 import type { Puzzle } from '../engine/types';
 import { INPUTS } from './puzzles';
-import { MOTIVES } from './motives';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -52,12 +51,29 @@ export async function loadDailyEntry(date: string): Promise<DailyEntry | null> {
   return month[date] ?? null;
 }
 
-/** Final del caso del día: el móvil del culpable y dónde estaba cada uno. */
-function dailyEpilogue(p: Puzzle): string {
-  const base = p.meta?.kind === 'daily' ? p.meta.base : p.id;
+/**
+ * Los móviles de todos los sospechosos pesan y solo se leen al cerrar un caso del día o un exprés: van en un
+ * archivo aparte que se trae en segundo plano (al abrir la web y al preparar uno de esos casos).
+ */
+let MOTIVES: Record<string, Record<string, string>> | null = null;
+let motivesLoading: Promise<void> | null = null;
+export function loadMotives(): Promise<void> {
+  motivesLoading ??= import('./motives').then((m) => { MOTIVES = m.MOTIVES; }).catch(() => { motivesLoading = null; });
+  return motivesLoading;
+}
+
+/** Historia de un caso del día o de un exprés: el final se redacta al leerlo, con los móviles ya traídos. */
+export function variantStory(p: Puzzle, intro: string): Puzzle['story'] {
+  void loadMotives();
+  return { intro, get epilogue() { return variantEpilogue(p); } };
+}
+
+/** Final de un caso del día o de un exprés: el móvil del culpable y dónde estaba cada uno. */
+export function variantEpilogue(p: Puzzle): string {
+  const base = p.meta?.kind === 'daily' || p.meta?.kind === 'expres' ? p.meta.base : p.id;
   const murderer = p.cast.find((c) => c.id === p.murderer)!;
   const victim = p.cast.find((c) => c.victim)!;
-  const motive = MOTIVES[base]?.[murderer.id] ?? `Estaba a solas con ${withPrep('', victim)} y no desaprovechó la ocasión.`;
+  const motive = MOTIVES?.[base]?.[murderer.id] ?? `Estaba a solas con ${withPrep('', victim)} y no desaprovechó la ocasión.`;
   const byRoom = new Map<number, string[]>();
   for (const ch of p.cast) {
     if (ch.victim || ch.id === murderer.id) continue;
@@ -84,7 +100,7 @@ export function dailyPuzzle(e: DailyEntry): Puzzle | null {
   let p: Puzzle | null = null;
   try {
     p = compilePuzzle(dailyInput(base, e));
-    p.story = { intro: base.story.intro, epilogue: dailyEpilogue(p) };
+    p.story = variantStory(p, base.story.intro);
   } catch (err) {
     console.warn(`Caso del día ${e.date} no válido: ${(err as Error).message}`);
     p = null;

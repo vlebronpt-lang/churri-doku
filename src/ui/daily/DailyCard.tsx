@@ -1,7 +1,5 @@
-import { useMemo } from 'react';
 import { useProgressStore, wasSolved } from '../../state/progress';
-import { streakInfo } from '../../state/streak';
-import { levelInfo, PUZZLES } from '../../data/puzzles';
+import { levelInfo } from '../../data/puzzles';
 import { longDate, todayIso } from '../../data/daily';
 import { formatTime } from '../../game/useGame';
 import { navigate } from '../../router';
@@ -9,12 +7,11 @@ import { CaseCover } from '../CaseCard';
 import { Icon } from '../Icon';
 import { useDaily } from './useDaily';
 
-/** Tarjeta del caso del día en la portada, con la racha. */
+/** Tarjeta del caso del día en la portada (la racha va en la cabecera de «Hoy»). */
 export function DailyCard() {
   const today = todayIso();
   const state = useDaily(today);
   const store = useProgressStore();
-  const streak = useMemo(() => streakInfo(store, today), [store, today]);
   const p = state.status === 'ready' ? state.p : null;
   const prog = p ? store[p.id] : undefined;
   const solved = wasSolved(prog);
@@ -36,19 +33,13 @@ export function DailyCard() {
             <span>{p.franchise} · {p.size}×{p.size}{p.meta?.kind === 'daily' && p.meta.mirror ? ' · plano en espejo' : ''}</span>
           </p>
         )}
-        <p className="daily-card__lede">Un caso nuevo cada día: el lunes, el más asequible; el sábado, solo para expertos. Usa el plano de uno de los {PUZZLES.length} casos, pero con otra colocación y pistas nuevas.</p>
+        <p className="daily-card__lede">El caso largo de hoy: un plano de las temporadas con otra colocación y pistas nuevas. El lunes, el más asequible; el sábado, solo para expertos.</p>
         <div className="row gap wrap">
           <button className="btn btn--primary" onClick={() => navigate('/diario')} disabled={!p}>
             <Icon name="play" size={18} /> {solved ? `Resuelto en ${formatTime(prog?.bestTime ?? prog?.time ?? 0)}` : playing ? 'Seguir con el de hoy' : 'Jugar el caso de hoy'}
           </button>
           <button className="btn" onClick={() => navigate('/archivo')}><Icon name="list" size={18} /> Archivo</button>
         </div>
-      </div>
-      <div className="daily-card__streak" aria-label={`Racha de ${streak.current} días`}>
-        <span className={`streak-flame${streak.current ? ' is-on' : ''}`} aria-hidden="true">🔥</span>
-        <strong>{streak.current}</strong>
-        <span>{streak.current === 1 ? 'día seguido' : 'días seguidos'}</span>
-        <small>Mejor racha: {streak.best}</small>
       </div>
     </section>
   );

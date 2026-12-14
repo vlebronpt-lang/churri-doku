@@ -29,9 +29,15 @@ export function hintTarget(res: HintResult): { id: string; cell: number } | null
  * Panel de pistas en tres escalones: 1, un empujoncito; 2, la explicación completa (con lo que se puede
  * hacer en el tablero); 3, siempre la solución de un personaje.
  */
-export function HintPanel({ p, hint, onMore, onApply, onClose, onFeedback }: {
+export function HintPanel({ p, hint, onMore, onApply, onClose, onFeedback, onBack, onPrev, onResume }: {
   p: Puzzle;
-  hint: { res: HintResult; level: number };
+  hint: { res: HintResult; level: number; old?: boolean };
+  /** Escalón anterior de esta misma pista (para releerlo). */
+  onBack?: () => void;
+  /** Enseñar la pista anterior, solo para leerla. */
+  onPrev?: () => void;
+  /** Volver de la pista anterior a la actual. */
+  onResume?: () => void;
   /** Siguiente escalón. */
   onMore: () => void;
   /** La acción del escalón en el tablero (tachar, marcar la zona, apuntar, colocar o quitar errores). */
@@ -111,11 +117,16 @@ export function HintPanel({ p, hint, onMore, onApply, onClose, onFeedback }: {
     }
   }
 
+  // La pista anterior se enseña solo para releerla: sin acciones sobre el tablero, que ya ha cambiado.
+  const old = !!hint.old;
+  if (old) { more = null; apply = null; }
+  const backLabel = !old && res.kind === 'step' && stepN > 1 ? (stepN === 2 ? '← Releer el empujoncito' : '← Releer la explicación') : null;
+
   return (
-    <div className="hint" role="dialog" aria-label="Pista">
+    <div className={`hint${old ? ' hint--old' : ''}`} role="dialog" aria-label="Pista">
       <div className="hint__head">
         <span className="hint__bulb"><Icon name="bulb" size={20} /></span>
-        <h3>{stepN > 0 && <span className="hint__step">Pista {stepN} de 3 · </span>}{title}</h3>
+        <h3>{old ? <span className="hint__step">Pista anterior · </span> : stepN > 0 && <span className="hint__step">Pista {stepN} de 3 · </span>}{title}</h3>
         <button className="icon-btn icon-btn--sm" onClick={onClose} aria-label="Cerrar pista"><Icon name="close" size={18} /></button>
       </div>
       {stepN > 0 && (
@@ -127,8 +138,11 @@ export function HintPanel({ p, hint, onMore, onApply, onClose, onFeedback }: {
       <div className="hint__foot">
         {more && <button className="btn btn--sm btn--primary" onClick={onMore}>{more}</button>}
         {apply && <button className={`btn btn--sm${more ? ' btn--ghost' : ' btn--primary'}`} onClick={onApply}>{apply}</button>}
-        {!more && !apply && <button className="btn btn--sm" onClick={onClose}>Entendido</button>}
-        {onFeedback && res.kind === 'step' && level < 3 && (
+        {old && <button className="btn btn--sm btn--primary" onClick={onResume}>Volver a la pista actual</button>}
+        {!old && !more && !apply && <button className="btn btn--sm" onClick={onClose}>Entendido</button>}
+        {backLabel && onBack && <button className="btn btn--sm btn--ghost" onClick={onBack}>{backLabel}</button>}
+        {!old && onPrev && <button className="linkish hint__fb" onClick={onPrev}>Ver la pista anterior</button>}
+        {onFeedback && !old && res.kind === 'step' && level < 3 && (
           <button className="linkish hint__fb" onClick={() => onFeedback(level === 1 ? res.d.nudge : res.d.text)}>¿No se entiende?</button>
         )}
       </div>

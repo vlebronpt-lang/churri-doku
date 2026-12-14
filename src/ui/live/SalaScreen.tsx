@@ -12,10 +12,11 @@ import {
   type Asiento, type Modo, type PartidaSala, type VistaSala,
 } from '../../live/sala';
 import { cargarCaso, nombreCaso, useCaso } from '../../live/casos';
+import { nextExpres } from '../../data/expres';
 import { formatTime } from '../../game/useGame';
 import { shareOrCopy, siteUrl } from '../../share';
-import { levelInfo, nextPuzzle } from '../../data/puzzles';
-import { caseTag } from '../../data/labels';
+import { nextPuzzle } from '../../data/puzzles';
+import { caseLevel, caseTag } from '../../data/labels';
 import { sfx } from '../../game/sfx';
 import { MarcadorPareja } from './Marcador';
 import { ElegirPartida } from './ParejaDialog';
@@ -383,7 +384,7 @@ function Espera({ v, partida, yo, p, onEmpezar, onCambiar, onExpediente, onSalir
       <div className="lobby">
         <p className="eyebrow"><span aria-hidden="true">💘</span> En directo · {iconoModo(partida.modo)} {nombreModo(partida.modo)}</p>
         <h2 id="lobby-title" className="lobby__titulo">{p.title}</h2>
-        <p className="lobby__caso">{caseTag(p)} · {p.franchise} · {levelInfo(p.level).name} · {p.size}×{p.size}</p>
+        <p className="lobby__caso">{caseTag(p)} · {p.franchise} · {caseLevel(p).name} · {p.size}×{p.size}</p>
         {!pareja && <CodigoGrande codigo={v.codigo} />}
         <ul className="lobby__jugadores">
           <Jugador nombre={yoJ?.nombre ?? 'Tú'} yo estado="linea" />
@@ -463,7 +464,10 @@ function Final({ v, partida, yo, p, onCerrar, onSeguir, onOtra, onSalir }: {
 // ------------------------------------------------------------ otra partida, salir
 
 function OtraPartida({ partida, p, onCerrar }: { partida: PartidaSala; p: Puzzle; onCerrar: () => void }) {
-  const siguiente = partida.fase === 'fin' && p.meta?.kind !== 'daily' ? nextPuzzle(p.id)?.id ?? p.id : partida.caso;
+  // Tras acabar: el siguiente caso de la temporada o el siguiente exprés; los del día se quedan como están.
+  const siguiente = partida.fase !== 'fin' || p.meta?.kind === 'daily' || (p.meta?.kind === 'expres' && p.meta.date) ? partida.caso
+    : p.meta?.kind === 'expres' ? ((nx) => (nx ? `x-${String(nx.n).padStart(2, '0')}` : partida.caso))(nextExpres(p.meta.n ?? p.num))
+    : nextPuzzle(p.id)?.id ?? p.id;
   const [modo, setModo] = useState<Modo>(partida.modo);
   const [caso, setCaso] = useState(siguiente);
   const [ocupado, setOcupado] = useState(false);

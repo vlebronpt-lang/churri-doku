@@ -223,6 +223,8 @@ async function main() {
 
   await check('Academia: lecciones y lección superada', async () => {
     await dpage.goto(`${base}#/academia`);
+    // La academia se carga aparte de la portada: se espera a que pinte.
+    await dpage.locator('.lessons .lesson-card').first().waitFor({ timeout: 10000 });
     const n = await dpage.locator('.lessons .lesson-card').count();
     assert(n === LESSONS.length, `se ven ${n} lecciones de ${LESSONS.length}`);
     await dpage.screenshot({ path: `${SHOTS}/academia.png`, fullPage: true });

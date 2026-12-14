@@ -4,11 +4,12 @@ import { navigate } from '../router';
 import { useSettings } from '../state/settings';
 import { AccountButton } from './account/Account';
 
-export type Section = 'home' | 'daily' | 'academy' | 'stats' | 'downloads';
+export type Section = 'home' | 'expres' | 'daily' | 'academy' | 'stats' | 'downloads';
 
 const NAV: { id: Section; label: string; route: string }[] = [
   { id: 'home', label: 'Casos', route: '/' },
-  { id: 'daily', label: 'Hoy', route: '/diario' },
+  { id: 'expres', label: 'Exprés', route: '/expres' },
+  { id: 'daily', label: 'Hoy', route: '/hoy' },
   { id: 'academy', label: 'Academia', route: '/academia' },
   { id: 'stats', label: 'Logros', route: '/logros' },
   { id: 'downloads', label: 'Descargas', route: '/descargas' },
@@ -24,7 +25,7 @@ export function SiteHeader({ current, onHelp, onSettings }: { current: Section |
       </a>
       <nav className="site-nav" aria-label="Principal">
         {NAV.map((n) => (
-          <a key={n.id} href={`#${n.route}`} className={current === n.id ? 'is-on' : ''} aria-current={current === n.id ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(n.route); }}>
+          <a key={n.id} href={`#${n.route}`} data-nav={n.id} className={current === n.id ? 'is-on' : ''} aria-current={current === n.id ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(n.route); }}>
             {n.label}
           </a>
         ))}
@@ -44,6 +45,9 @@ export function SiteHeader({ current, onHelp, onSettings }: { current: Section |
 export function SiteFooter() {
   return (
     <footer className="site-foot">
+      <nav className="site-foot__links" aria-label="Más secciones">
+        {NAV.map((n) => <a key={n.id} href={`#${n.route}`} onClick={(e) => { e.preventDefault(); navigate(n.route); window.scrollTo(0, 0); }}>{n.label}</a>)}
+      </nav>
       <p>
         <strong>Churri-doku</strong> es un proyecto fan sin ánimo de lucro, inspirado en los rompecabezas de lógica tipo <em>Murdoku</em>. Los personajes, nombres y marcas pertenecen a sus respectivos propietarios; este juego no está afiliado a ellos.
       </p>

@@ -30,8 +30,8 @@ export function abrirPareja(o: { caso?: string; unirme?: boolean; codigo?: strin
 }
 const cerrarPareja = () => setUi({ ...ui, abierta: false });
 
-/** Los casos y los del día se pueden jugar en pareja (el tutorial y las lecciones, no). */
-export const puedeJugarseEnPareja = (p: Puzzle) => !p.meta || p.meta.kind === 'daily';
+/** Los casos, los del día y los exprés se pueden jugar en pareja (el tutorial y las lecciones, no). */
+export const puedeJugarseEnPareja = (p: Puzzle) => !p.meta || p.meta.kind === 'daily' || p.meta.kind === 'expres';
 
 // ------------------------------------------------------------ la ventana
 

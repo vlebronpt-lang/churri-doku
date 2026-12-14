@@ -2,18 +2,21 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { Puzzle } from '../../engine/types';
 import { displayName, roomPhrase, withPrep } from '../../engine/text';
 import { useSettings } from '../../state/settings';
-import { getProgress, getStore, resetCase, updateProgress, useCaseProgress } from '../../state/progress';
+import { getProgress, getStore, resetCase, updateProgress, useCaseProgress, wasSolved } from '../../state/progress';
 import { streakInfo } from '../../state/streak';
 import { LessonDone } from '../academy/LessonDone';
 import { formatTime, useGame, type BoardSync } from '../../game/useGame';
 import { computeHint, findErrors, remember, type HintMemory, type HintResult } from '../../game/hints';
 import { configureFx, sfx } from '../../game/sfx';
-import { levelInfo, nextPuzzle } from '../../data/puzzles';
+import { nextPuzzle } from '../../data/puzzles';
+import { nextExpres } from '../../data/expres';
+import { todayIso } from '../../data/daily';
 import { Board, noMarks, type BoardMarks } from './Board';
 import { SuspectCard, ZoneLine } from './SuspectCard';
 import { ClueText, type Highlight } from './ClueText';
 import { GroupChips, RulesBox } from './RulesBox';
 import { Icon } from '../Icon';
+import { Confetti } from '../Confetti';
 import { Portrait } from '../Portrait';
 import { HintPanel, hintTarget } from './HintPanel';
 import { EraseDialog, erasableItems } from './EraseDialog';
@@ -24,7 +27,7 @@ import { clueText } from '../../engine/text';
 import { AccuseModal, IntroModal, ResultModal } from './CaseModals';
 import { navigate } from '../../router';
 import { decodeChallenge } from '../../share';
-import { caseRoute, caseTag } from '../../data/labels';
+import { caseLevel, caseRoute, caseTag } from '../../data/labels';
 import { ChallengeDialog } from '../ShareDialogs';
 import { DragGhost, useSuspectDrag } from './drag';
 import { abrirPareja, puedeJugarseEnPareja } from '../live/ParejaDialog';
@@ -34,6 +37,21 @@ type Tool = 'place' | 'note' | 'x' | 'occ' | 'zone' | 'erase';
 type Density = 'lg' | 'c2' | 'c1' | 'c2xs' | 'c1xs' | 'c2xxs';
 const DENSITIES: Density[] = ['lg', 'c2', 'c1', 'c2xs', 'c1xs', 'c2xxs'];
 const suspectsClass = (d: Density) => `suspects d-${d}${d === 'lg' ? '' : ' is-compact'}`;
+/** A dónde lleva el botón principal al cerrar un caso: lo siguiente que apetece jugar. */
+function resultPrimary(p: Puzzle, next: Puzzle | null): { label: string; route: string } {
+  const m = p.meta;
+  if (m?.kind === 'daily') return { label: 'Ver el archivo', route: '/archivo' };
+  if (m?.kind === 'expres') {
+    if (m.date) {
+      // Tras el exprés del día, el caso del día si aún no está resuelto; si no, más exprés.
+      return wasSolved(getStore()[`d-${m.date}`]) || m.date !== todayIso() ? { label: 'Más casos exprés', route: '/expres' } : { label: 'Ahora, el caso del día', route: '/diario' };
+    }
+    const nx = nextExpres(m.n ?? p.num);
+    return nx ? { label: 'Siguiente exprés', route: `/expres/${String(nx.n).padStart(2, '0')}` } : { label: 'A por la Temporada 1', route: '/' };
+  }
+  return next ? { label: 'Siguiente caso', route: `/caso/${next.id}` } : { label: 'Ver todos los casos', route: '/' };
+}
+
 type Outcome = { kind: 'wrong'; count: number } | { kind: 'wrongAccuse'; name: string } | null;
 const NO_HELP = 'En el duelo no hay pistas ni revisión: gana quien lo resuelva antes.';
 
@@ -103,7 +121,7 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
   const [marks, setMarks] = useState<BoardMarks>(noMarks);
   /** Sospechosos con la zona mal marcada (tras «Revisar»). */
   const [wrongZones, setWrongZones] = useState<Set<string>>(() => new Set());
-  const [hint, setHint] = useState<{ res: HintResult; level: number } | null>(null);
+  const [hint, setHint] = useState<{ res: HintResult; level: number; old?: boolean } | null>(null);
   const incoming = useMemo(() => (reto && !live ? decodeChallenge(reto) : null), [reto, live]);
   // En la sala no sale el expediente al entrar: ya está la sala de espera (el expediente se abre con su botón).
   const [showIntro, setShowIntro] = useState(() => !live && (!getProgress(p.id).board || !!incoming));
@@ -527,11 +545,26 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
     if (boardEmpty) hintMemo.current = {};
   }, [boardEmpty]);
 
+  // Releer pistas: la última leída (con cómo estaba el tablero) y la anterior a esa.
+  const boardSig = JSON.stringify([board.placed, board.xs, board.notes, board.occ ?? {}, board.zones ?? {}, board.lines ?? {}]);
+  const sigRef = useRef(boardSig);
+  useEffect(() => { sigRef.current = boardSig; }, [boardSig]);
+  const lastHint = useRef<{ res: HintResult; level: number; sig: string } | null>(null);
+  const prevHint = useRef<{ res: HintResult; level: number } | null>(null);
+  const resumeTo = useRef<{ res: HintResult; level: number } | null>(null);
+  useEffect(() => {
+    if (hint && !hint.old) lastHint.current = { res: hint.res, level: hint.level, sig: sigRef.current };
+  }, [hint]);
+  const sameHint = (a: HintResult, b: HintResult) => a.kind === b.kind && (a.kind !== 'step' || (b.kind === 'step' && a.d.text === b.d.text));
+
   const askHint = () => {
     if (solved) return;
     if (noHelp) { say(NO_HELP); return; }
     if (!guard({ t: 'hint' })) return;
     const res = computeHint(p, board, hintMemo.current);
+    // La pista que se deja atrás se puede volver a leer desde la nueva.
+    const last = lastHint.current;
+    if (last && last.res.kind === 'step' && !sameHint(last.res, res)) prevHint.current = { res: last.res, level: Math.min(2, last.level) };
     sfx.hint();
     setHint({ res, level: 1 });
     applyHintMarks(res, 1);
@@ -575,14 +608,49 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
     }
   };
 
-  /** Botón «Pista» (o tecla H): con una pista abierta sube al escalón siguiente; si no, pide una nueva. */
+  /**
+   * Botón «Pista» (o tecla H): con una pista abierta sube al escalón siguiente. Con el panel cerrado y el tablero
+   * igual que cuando se leyó la última, vuelve a enseñar esa misma (para releerla, sin gastar pista); si no, pide una nueva.
+   */
   const onHintButton = () => {
+    if (hint?.old) { hintResume(); return; }
     if (hint && ((hint.res.kind === 'step' && hint.level < 3) || (hint.res.kind === 'errors' && hint.level < 2))) { hintLevelUp(); return; }
+    const last = lastHint.current;
+    if (!hint && !solved && !noHelp && last && last.sig === sigRef.current && (last.res.kind === 'step' || last.res.kind === 'reveal' || last.res.kind === 'errors')) {
+      if (!guard({ t: 'hint' })) return;
+      sfx.hint();
+      setHint({ res: last.res, level: last.level });
+      applyHintMarks(last.res, last.level);
+      return;
+    }
     askHint();
   };
 
+  /** Vuelve al escalón anterior de la misma pista, para releerlo. */
+  const hintBack = () => {
+    if (!hint || hint.old || hint.level <= 1) return;
+    const level = hint.level - 1;
+    setHint({ ...hint, level });
+    applyHintMarks(hint.res, level);
+  };
+  /** Enseña la pista anterior (solo para leerla) y vuelve después a la actual. */
+  const hintPrev = () => {
+    if (!hint || hint.old || !prevHint.current) return;
+    resumeTo.current = { res: hint.res, level: hint.level };
+    setHint({ ...prevHint.current, old: true });
+    setMarks(noMarks());
+    setHighlight(null);
+  };
+  const hintResume = () => {
+    const r = resumeTo.current;
+    resumeTo.current = null;
+    if (!r) { setHint(null); setMarks(noMarks()); setHighlight(null); return; }
+    setHint(r);
+    applyHintMarks(r.res, r.level);
+  };
+
   const hintLevelUp = () => {
-    if (!hint) return;
+    if (!hint || hint.old) return;
     const level = hint.level + 1;
     setHint({ ...hint, level });
     applyHintMarks(hint.res, level);
@@ -711,6 +779,8 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
     });
   };
 
+  /** Confeti al cerrar el caso (cada cierre monta uno nuevo). */
+  const [party, setParty] = useState(0);
   /** «Caso cerrado»: cada sospechoso se ilumina en su casilla y cae el sello. */
   const reveal = (after: () => void) => {
     setRevealing(true);
@@ -723,7 +793,7 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
       }, 180 * k + 100);
     });
     const t = 180 * order.length + 350;
-    window.setTimeout(() => { setStamp('Caso cerrado'); sfx.stamp(); }, t);
+    window.setTimeout(() => { setStamp('Caso cerrado'); sfx.stamp(); setParty((n) => n + 1); }, t);
     window.setTimeout(() => {
       sfx.win();
       setRevealing(false);
@@ -753,7 +823,7 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
     setShowResult(false);
   };
 
-  const lvl = levelInfo(p.level);
+  const lvl = caseLevel(p);
   const victim = p.cast.find((c) => c.victim)!;
   const selChar = selected ? p.cast.find((c) => c.id === selected) : null;
   const placedCount = Object.keys(posOf).length;
@@ -797,7 +867,7 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
   return (
     <div className={`game${solved ? ' is-solved' : ''}`} style={{ ['--lvl' as string]: lvl.color }}>
       <header className="game__head">
-        <button className="btn btn--ghost btn--sm" onClick={() => navigate('/')}>
+        <button className="btn btn--ghost btn--sm" onClick={() => navigate(p.meta?.kind === 'expres' && !p.meta.date ? '/expres' : '/')}>
           <Icon name="back" size={18} /> <span className="hide-sm">Casos</span>
         </button>
         <div className="game__title">
@@ -949,7 +1019,7 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
         </aside>
       </div>
 
-      {hint && <HintPanel p={p} hint={hint} onMore={hintLevelUp} onApply={hintApply} onClose={closeHint} onFeedback={coach ? undefined : (text) => setFeedbackFor({ who: 'Explicación de una pista', text })} />}
+      {hint && <HintPanel p={p} hint={hint} onMore={hintLevelUp} onApply={hintApply} onClose={closeHint} onBack={hintBack} onPrev={!hint.old && prevHint.current ? hintPrev : undefined} onResume={hintResume} onFeedback={coach ? undefined : (text) => setFeedbackFor({ who: 'Explicación de una pista', text })} />}
       {feedbackFor && <FeedbackDialog caseId={p.id} charId={feedbackFor.charId} who={feedbackFor.who} text={feedbackFor.text} onClose={() => setFeedbackFor(null)} />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {drag && dragChar && <DragGhost p={p} ch={dragChar} x={drag.x} y={drag.y} touch={drag.touch} ok={drag.cell !== null && p.cells[drag.cell].occupiable} />}
@@ -988,13 +1058,14 @@ export function GameScreen({ p, reto, onHelp, onSettings, coach, onFinished, liv
         <ResultModal
           p={p}
           progress={getProgress(p.id)}
-          primary={p.meta?.kind === 'daily' ? { label: 'Ver el archivo', route: '/archivo' } : next ? { label: 'Siguiente caso', route: `/caso/${next.id}` } : { label: 'Ver todos los casos', route: '/' }}
-          streak={p.meta?.kind === 'daily' ? streakInfo(getStore()).current : 0}
+          primary={resultPrimary(p, next)}
+          streak={p.meta?.kind === 'daily' || (p.meta?.kind === 'expres' && p.meta.date) ? streakInfo(getStore()).current : 0}
           onClose={() => setShowResult(false)}
           onReplay={replay}
           onChallenge={() => { setShowResult(false); setChallengeFrom('result'); }}
         />
       )}
+      {party > 0 && <Confetti key={party} />}
       {showObjects && <ObjectsModal p={p} onClose={() => setShowObjects(false)} />}
       {crossTarget && (
         <CrossDialog

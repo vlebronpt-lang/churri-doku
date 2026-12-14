@@ -34,6 +34,16 @@ export const PROFILE: Record<Level, Profile> = {
 };
 
 /** Referencia: «La habitación del pánico» de Murdoku medida con este motor. */
+/** Casos exprés: planos pequeños, sin suponer y con las pistas más directas. Cada lado tiene su banda. */
+export type ExpresSize = 5 | 6 | 7;
+export const EXPRES_PROFILE: Record<ExpresSize, Profile> = {
+  5: { band: [1.2, 3.4], maxLevel: 4, maxTrial: 0, minTrial: 0, minHard: 0, clueLevel: 1 },
+  6: { band: [2.4, 4.8], maxLevel: 5, maxTrial: 0, minTrial: 0, minHard: 0, clueLevel: 2 },
+  7: { band: [3.6, 6.4], maxLevel: 5, maxTrial: 0, minTrial: 0, minHard: 0, clueLevel: 2 },
+};
+/** Minutos que suele llevar un exprés de cada lado (para los rótulos). */
+export const expresTier = (size: number) => (size <= 5 ? { name: 'Exprés corto', minutes: 2 } : size === 6 ? { name: 'Exprés', minutes: 5 } : { name: 'Exprés largo', minutes: 8 });
+
 export const REFERENCE = { title: 'La habitación del pánico', source: 'Murdoku (Difícil, 10×10)', perChar: 8.38, total: 83.8, trials: 11 };
 
 /** Pasos que cuentan como «difíciles». */

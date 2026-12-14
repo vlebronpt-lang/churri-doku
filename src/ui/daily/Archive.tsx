@@ -5,8 +5,8 @@ import { INPUTS, levelInfo } from '../../data/puzzles';
 import { useProgressStore, wasSolved } from '../../state/progress';
 import { solvedOnDay, streakInfo } from '../../state/streak';
 import { navigate } from '../../router';
-import { Icon } from '../Icon';
 import { useDailyIndex } from './useDaily';
+import { Today } from './Today';
 
 const WEEK = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
@@ -41,17 +41,17 @@ export function Archive() {
 
   return (
     <div className="archive">
+      <Today />
       <section className="archive__head">
-        <p className="eyebrow">Un caso nuevo cada día</p>
+        <p className="eyebrow">Dos casos nuevos cada día</p>
         <h1 className="section-title">Archivo de casos del día</h1>
-        <p className="lede">Lunes, Muy fácil · martes, Fácil · miércoles y jueves, Medio · viernes y domingo, Difícil · sábado, Experto. La racha cuenta los días que resuelves el caso en su propio día.</p>
+        <p className="lede">Cada día hay un exprés de pocos minutos y un caso largo: lunes, Muy fácil · martes, Fácil · miércoles y jueves, Medio · viernes y domingo, Difícil · sábado, Experto. La racha cuenta los días en que resuelves cualquiera de los dos en su propio día.</p>
         <div className="archive__stats">
           <div className="archive__stat archive__stat--fire"><span aria-hidden="true">🔥</span><strong>{streak.current}</strong><small>racha actual</small></div>
           <div className="archive__stat"><strong>{streak.best}</strong><small>mejor racha</small></div>
-          <div className="archive__stat"><strong>{streak.solved}/{total}</strong><small>resueltos</small></div>
+          <div className="archive__stat"><strong>{streak.solved}/{total}</strong><small>días resueltos</small></div>
           <div className="archive__stat"><strong>{streak.onDay}</strong><small>en su día</small></div>
         </div>
-        <button className="btn btn--primary" onClick={() => navigate('/diario')}><Icon name="play" size={18} /> {streak.todayDone ? 'Ver el caso de hoy' : 'Jugar el caso de hoy'}</button>
       </section>
       {months.map((ym) => {
         const [y, m] = ym.split('-').map(Number);

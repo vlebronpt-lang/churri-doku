@@ -6,7 +6,7 @@ import {
   clearNotice, getAccount, loginWithGoogle, loginWithPassword, logout, register, requestPasswordReset,
   resendCode, resetPassword, resolveChoice, signupEmail, syncNow, useAccount, verifyCode, type AccountState,
 } from '../../cloud/account';
-import { useProgressStore, wasSolved } from '../../state/progress';
+import { getStore, useProgressStore, wasSolved } from '../../state/progress';
 import { useUnlocked } from '../../state/achievements';
 import { load, save } from '../../state/storage';
 
@@ -43,6 +43,8 @@ export function maybeWelcome() {
   if (getAccount().status !== 'guest' || getAccount().notice || ui.view) return;
   // En las pruebas automáticas no sale (salvo en la que la comprueba), para no tapar lo que se prueba.
   if (navigator.webdriver && !load<boolean>('welcome-test', false)) return;
+  // A quien acaba de llegar no se le pide nada: primero que juegue. La cuenta se ofrece cuando ya hay algo que guardar.
+  if (!Object.values(getStore()).some(wasSolved)) return;
   const w = load<{ n?: number; t?: number }>('welcome', {});
   if ((w.n ?? 0) >= WELCOME_MAX || Date.now() - (w.t ?? 0) < WELCOME_GAP) return;
   save('welcome', { n: w.n ?? 0, t: Date.now() });
@@ -174,7 +176,7 @@ function Welcome() {
         <span className="stamp account__stamp">Tu expediente</span>
       </div>
       <h2 className="account__title" id="account-title">¡Hola, detective!</h2>
-      <p>Crea tu cuenta gratis y tu progreso se guardará solo: casos resueltos, rachas y logros. Empieza en el móvil y sigue en el ordenador sin perder nada.</p>
+      <p>Ya tienes casos resueltos: que no se pierdan. Crea tu cuenta gratis y tu progreso se guardará solo (casos, rachas, rango y logros). Empieza en el móvil y sigue en el ordenador.</p>
       {solved > 0 && <p className="account__note"><Icon name="check" size={16} /> Llevas {solved} {solved === 1 ? 'caso resuelto' : 'casos resueltos'} en este navegador: se guardarán en tu cuenta.</p>}
       <div className="account__stack">
         <GoogleButton />

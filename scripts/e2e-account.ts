@@ -206,17 +206,19 @@ async function main() {
   check(/No se ha completado la entrada con Google/.test(await G.page.locator('.notice-toast').innerText()) && !(await G.page.locator('.account--welcome').count()), 'al volver de cancelar Google sale su aviso y no la bienvenida');
   await G.ctx.close();
 
-  // 1 · A juega sin cuenta, ve la bienvenida y se registra con su correo.
+  // 1 · A juega sin cuenta: nadie le pide nada hasta que resuelve un caso; entonces ve la bienvenida y se registra con su correo.
   const A = await device(browser, { welcome: true });
   await A.page.goto(base, { waitUntil: 'networkidle' });
+  await A.page.waitForTimeout(1500);
+  check(!(await A.page.locator('.account--welcome').count()), 'a quien llega de nuevas no se le pide cuenta antes de jugar');
+  await solve(A.page, office);
+  await A.page.goto(base, { waitUntil: 'networkidle' });
   await A.page.locator('.account--welcome').waitFor({ timeout: 5000 });
-  check(/Hola, detective/i.test(await A.page.locator('.account--welcome').innerText()), 'A ve la bienvenida al entrar');
+  check(/Hola, detective/i.test(await A.page.locator('.account--welcome').innerText()), 'con un caso resuelto, A ve la bienvenida al volver a la portada');
   await A.page.getByRole('button', { name: /Ahora no, jugar sin cuenta/ }).click();
   await A.page.reload({ waitUntil: 'networkidle' });
   await A.page.waitForTimeout(1500);
   check(!(await A.page.locator('.account--welcome').count()), 'tras «Ahora no» no vuelve a salir al recargar');
-  await solve(A.page, office);
-  await A.page.goto(base, { waitUntil: 'networkidle' });
   check(/solo está en este navegador/.test(await A.page.locator('.nudge').innerText()), 'la portada avisa de que el progreso solo está en el navegador');
   await A.page.locator('.account-btn').click();
   await A.page.getByRole('tab', { name: 'Crear cuenta' }).click();

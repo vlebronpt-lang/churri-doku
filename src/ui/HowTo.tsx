@@ -83,6 +83,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
       {tab === 'Reglas' && (
         <div className="howto-grid">
           <p className="howto-lede">Ha habido un asesinato. Coloca a todas las personas en el plano usando sus pistas y descubre al culpable: <strong>es la única persona que estaba a solas con la víctima en su zona.</strong></p>
+          <p className="howto-lede howto-lede--tip">¿Primera vez? Empieza por los <strong>casos exprés</strong>: planos pequeños, pistas directas y dos minutos por partida. Las temporadas piden ya encadenar deducciones y suponer.</p>
           <Card title="1 · Una persona por fila y por columna" fig={<Mini rooms={['AAAA', 'AAAA', 'AAAA', 'AAAA']} marks={{ '1,1': 'a', '1,0': 'x', '1,2': 'x', '1,3': 'x', '0,1': 'x', '2,1': 'x', '3,1': 'x' }} />}>
             Hay tantas personas como filas. Cada fila y cada columna tiene exactamente una. Al colocar a alguien, su fila y su columna quedan descartadas.
           </Card>

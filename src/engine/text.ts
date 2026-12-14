@@ -1,4 +1,6 @@
 import type { CaseRule, CharacterDef, Clue, Dir, Card, ObjectDef, Puzzle, RoomDef, UnaryClue } from './types';
+import { isUnary, unaryOk } from './clues';
+import { geo } from './puzzle';
 
 /** Fragmento de texto con información para resaltar en el tablero. */
 export interface Seg {
@@ -258,10 +260,32 @@ function clueClauses(p: Puzzle, ch: CharacterDef, clue: Clue, o: TextOpts): Clau
 }
 
 /** Texto de las pistas de un personaje como lista de oraciones con fragmentos. */
+const idleCache = new WeakMap<Clue, boolean>();
+/**
+ * Una negación que no descarta ninguna casilla de las que dejan las demás pistas propias no dice nada
+ * («Estaba en la Bodega. No estaba junto a un barril», sin ningún barril al lado en la Bodega): no se enseña.
+ * La pista sigue en el caso (no cambia la solución ni la dificultad); solo se deja de leer.
+ */
+export function idleClue(p: Puzzle, ch: CharacterDef, clue: Clue): boolean {
+  if (clue.t !== 'not') return false;
+  const hit = idleCache.get(clue);
+  if (hit !== undefined) return hit;
+  const others = ch.clues.filter((c) => c !== clue && isUnary(c)) as UnaryClue[];
+  let idle = false;
+  if (others.length) {
+    const g = geo(p);
+    const cells = p.cells.filter((c) => c.occupiable && others.every((o) => unaryOk(p, g, o, c.i)));
+    idle = cells.length > 0 && cells.every((c) => !unaryOk(p, g, clue.c, c.i));
+  }
+  idleCache.set(clue, idle);
+  return idle;
+}
+
 export function clueSentences(p: Puzzle, ch: CharacterDef, opts: TextOpts = {}): Seg[][] {
   const out: Seg[][] = [];
   const clues = ch.victim ? ([{ t: 'victim' }, ...ch.clues.filter((c) => c.t !== 'victim')] as Clue[]) : ch.clues;
   for (const clue of clues) {
+    if (idleClue(p, ch, clue)) continue;
     for (const cl of clueClauses(p, ch, clue, opts)) {
       const segs: Seg[] = [{ text: cl.verb + (cl.body.length ? ' ' : '') }, ...cl.body];
       // Sin doble punto si la frase acaba en un nombre abreviado («Tommy H.»).

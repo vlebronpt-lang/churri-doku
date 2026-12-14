@@ -186,3 +186,15 @@ Los móviles de todos tienen que sonar igual de creíbles; ninguno debe delatar 
 
 No modifiques el motor (`src/engine`), el render ni la interfaz. Si crees que hay un fallo en ellos, descríbelo en tu
 informe en lugar de arreglarlo.
+
+## 9. Casos exprés
+
+Los casos exprés no se escriben: salen de los planos de las temporadas con `scripts/expres.ts`. Cada uno es una ventana cuadrada del plano (5×5, 6×6 o 7×7) con parte del reparto (la víctima y los protagonistas), sin reglas del caso, con las pistas más directas y **sin suposiciones** (perfiles en `EXPRES_PROFILE`, `src/engine/difficulty.ts`).
+
+- `npx tsx scripts/expres.ts try <id> <lado>` enseña las mejores ventanas de un plano y un exprés de prueba.
+- `npx tsx scripts/expres.ts gen` genera la colección (`src/data/expres/casos.json`). Lo ya generado se conserva con su número mientras siga siendo válido: **el número es la clave del progreso de los jugadores (`x-07`), así que una colección publicada no se reordena** (`--ordenar` solo vale al crearla). Un caso nuevo de las temporadas hay que añadirlo al final de su lista (`ORDER_5`, `ORDER_6` u `ORDER_7`).
+- `npx tsx scripts/expres.ts daily --from AAAA-MM-DD --days N` genera los exprés del día en `.gen/expres/` (los que ya existen se saltan) y `merge` los publica en `public/expres/`. Nunca coinciden con el plano del caso del día.
+- `npx tsx scripts/expres.ts check` vuelve a validar todo: solución única, resoluble sin suponer y dificultad en su banda. `scripts/deploy.sh` lo ejecuta antes de publicar.
+- Una ventana vale si ninguna zona queda partida, todas tienen al menos tres casillas, hay tres o más zonas con sitio y variedad de objetos. Si cambias un plano de las temporadas, vuelve a pasar `check`: su exprés puede dejar de valer.
+- `npx tsx scripts/e2e-expres.ts [url] [--mobile] [--rapido]` prueba el camino de quien llega de nuevas, la colección entera, el exprés del día, la racha y el rango.
+

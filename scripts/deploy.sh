@@ -4,6 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 npx tsx scripts/validate.ts > /dev/null
+npx tsx scripts/expres.ts check > /dev/null
 npm run build
 npx tsx scripts/pdf.ts
 touch dist/.nojekyll
@@ -13,8 +14,9 @@ cp -R dist/. "$TMP"
   cd "$TMP"
   git init -q -b gh-pages
   git add -A
-  git commit -q -m "Publicar Churri-doku" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  git commit -q -m "Publicar Churri-doku" -m "Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
   git push -q -f "$(git -C "$OLDPWD" remote get-url origin)" gh-pages
 )
-rm -rf "$TMP"
+# La copia temporal va a la Papelera (nunca rm -rf).
+/usr/bin/trash "$TMP" 2>/dev/null || true
 echo "Publicado: https://vlebronpt-lang.github.io/churri-doku/"

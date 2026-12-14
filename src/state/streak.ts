@@ -3,26 +3,29 @@ import { addDays, todayIso } from '../data/daily';
 
 type Store = Record<string, CaseProgress>;
 
-/** ¿Se resolvió el caso del día en su propio día? */
-export function solvedOnDay(store: Store, date: string): boolean {
-  const c = store[`d-${date}`];
+const onItsDay = (c: CaseProgress | undefined, date: string) => {
   const t = c?.firstSolvedAt ?? (c?.solved ? c.solvedAt : undefined);
   return !!t && todayIso(new Date(t)) === date;
+};
+
+/** ¿Se resolvió ese día alguno de sus dos casos (el caso del día o el exprés del día)? Con uno basta para la racha. */
+export function solvedOnDay(store: Store, date: string): boolean {
+  return onItsDay(store[`d-${date}`], date) || onItsDay(store[`xd-${date}`], date);
 }
 
 export interface StreakInfo {
-  /** Días seguidos resolviendo el caso del día (sigue viva hasta que acabe hoy). */
+  /** Días seguidos resolviendo el caso del día o el exprés del día (sigue viva hasta que acabe hoy). */
   current: number;
   best: number;
-  /** Casos del día resueltos (en su día o más tarde). */
+  /** Días con alguno de sus casos resuelto (en su día o más tarde). */
   solved: number;
-  /** Casos del día resueltos en su propio día. */
+  /** Días con alguno de sus casos resuelto en su propio día. */
   onDay: number;
   todayDone: boolean;
 }
 
 export function streakInfo(store: Store, today = todayIso()): StreakInfo {
-  const dailyDates = Object.keys(store).filter((k) => k.startsWith('d-')).map((k) => k.slice(2)).sort();
+  const dailyDates = [...new Set(Object.keys(store).filter((k) => k.startsWith('d-') || k.startsWith('xd-')).map((k) => k.slice(k.indexOf('-') + 1)))].sort();
   const onDayDates = dailyDates.filter((d) => solvedOnDay(store, d));
   const todayDone = solvedOnDay(store, today);
   let current = 0;
@@ -33,6 +36,7 @@ export function streakInfo(store: Store, today = todayIso()): StreakInfo {
     best = Math.max(best, run);
     prev = d;
   }
-  const solved = dailyDates.filter((d) => store[`d-${d}`]?.solved || store[`d-${d}`]?.bestTime != null).length;
+  const done = (c?: CaseProgress) => !!c && (c.solved || c.bestTime != null);
+  const solved = dailyDates.filter((d) => done(store[`d-${d}`]) || done(store[`xd-${d}`])).length;
   return { current, best: Math.max(best, current), solved, onDay: onDayDates.length, todayDone };
 }

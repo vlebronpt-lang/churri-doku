@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { compilePuzzle } from '../../engine/puzzle';
 import { TUTORIAL } from '../../data/tutorial';
-import { PUZZLES } from '../../data/puzzles';
 import { resetCase } from '../../state/progress';
 import { recordEvent } from '../../state/achievements';
 import { GameScreen, type Coach, type CoachEvent } from '../game/GameScreen';
@@ -114,7 +113,6 @@ export function Tutorial({ onHelp, onSettings }: { onHelp: () => void; onSetting
     recordEvent({ tutorialDone: true });
     setDone(true);
   };
-  const first = PUZZLES[0];
 
   return (
     <>
@@ -125,11 +123,11 @@ export function Tutorial({ onHelp, onSettings }: { onHelp: () => void; onSetting
           <p className="eyebrow">Tutorial superado</p>
           <h2 id="tut-done" className="result__title">¡Caso cerrado, detective!</h2>
           <p className="typewriter">{p.story.epilogue}</p>
-          <p>Ya sabes lo básico: elegir, colocar, tachar, marcar casillas ocupadas y acusar. Las lecciones de la academia te enseñan las técnicas para los casos más difíciles.</p>
+          <p>Ya sabes lo básico: elegir, colocar, tachar, marcar casillas ocupadas y acusar. Ahora prueba con un <strong>caso exprés</strong>: un plano pequeño y pistas directas, dos minutos y sin que nadie te lleve de la mano.</p>
           <div className="row gap wrap result__actions">
-            <button className="btn btn--primary" onClick={() => navigate(`/caso/${first.id}`)}>Jugar el caso Nº 1 <Icon name="next" size={18} /></button>
+            <button className="btn btn--primary" onClick={() => navigate('/expres/01')}>Jugar un caso exprés <Icon name="next" size={18} /></button>
             <button className="btn" onClick={() => navigate('/academia')}>Ir a la academia</button>
-            <button className="btn btn--ghost" onClick={() => navigate('/diario')}>Caso del día</button>
+            <button className="btn btn--ghost" onClick={() => navigate('/')}>Ver todos los casos</button>
           </div>
         </Modal>
       )}

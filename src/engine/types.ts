@@ -212,7 +212,9 @@ export interface PuzzleInput {
 export type PuzzleMeta =
   | { kind: 'daily'; date: string; base: string; mirror: boolean }
   | { kind: 'lesson'; lesson: string }
-  | { kind: 'tutorial' };
+  | { kind: 'tutorial' }
+  /** Caso exprés: una ventana de un plano con parte del reparto. `n` en la colección, `date` en el del día. */
+  | { kind: 'expres'; base: string; n?: number; date?: string };
 
 export interface Puzzle {
   id: string;

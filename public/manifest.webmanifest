@@ -1,7 +1,7 @@
 {
   "name": "Churri-doku · Sudoku con asesinato",
   "short_name": "Churri-doku",
-  "description": "64 casos de lógica con los personajes de tus series y películas favoritas.",
+  "description": "Casos de lógica con los personajes de tus series y películas favoritas: un exprés de dos minutos y un caso nuevo cada día.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
@@ -28,9 +28,30 @@
   ],
   "shortcuts": [
     {
+      "name": "Exprés de hoy",
+      "short_name": "Exprés",
+      "url": "./#/expres/hoy",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Caso del día",
       "short_name": "Hoy",
       "url": "./#/diario",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Casos exprés",
+      "url": "./#/expres",
       "icons": [
         {
           "src": "icons/icon-192.png",

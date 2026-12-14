@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { LEVELS, PUZZLES } from '../data/puzzles';
+import { EXPRES } from '../data/expres';
+import { expresId } from '../engine/variant';
 import { useProgressStore, emptyProgress, wasSolved } from '../state/progress';
+import { nextUp } from '../state/goals';
 import { CaseCard, CaseCover } from './CaseCard';
 import { Icon } from './Icon';
 import { navigate } from '../router';
 import type { Level } from '../engine/types';
 import { InviteButton } from './ShareDialogs';
-import { DailyCard } from './daily/DailyCard';
+import { Today } from './daily/Today';
 import { useEvents } from '../state/achievements';
 import { AccountNudge, openAccount } from './account/Account';
 import { useAccount } from '../cloud/account';
@@ -14,6 +17,8 @@ import { abrirPareja } from './live/ParejaDialog';
 import { MarcadorPareja } from './live/Marcador';
 import { useMarcadores } from '../live/marcador';
 import { salaAbierta } from '../live/sala';
+import { ExpresCard } from './expres/ExpresCard';
+import { Goals, RankStrip } from './meta/Rank';
 
 const FEATURED = ['tronos', 'friends', 'marvel', 'titanes', 'simpson', 'vikingos', 'potter'];
 
@@ -26,42 +31,44 @@ export function Home({ onHelp, onSettings }: { onHelp: () => void; onSettings: (
   const [filter, setFilter] = useState<Level | 0>(0);
   const prog = (id: string) => store[id] ?? emptyProgress();
   const solvedCount = PUZZLES.filter((p) => wasSolved(prog(p.id))).length;
-  const inProgress = PUZZLES.filter((p) => !prog(p.id).solved && prog(p.id).board && Object.keys(prog(p.id).board!.placed).length > 0)
-    .sort((a, b) => (prog(b.id).time ?? 0) - (prog(a.id).time ?? 0))[0];
-  const firstOpen = PUZZLES.find((p) => !wasSolved(prog(p.id))) ?? PUZZLES[0];
+  const up = useMemo(() => nextUp(store, !!events.tutorialDone), [store, events.tutorialDone]);
+  // Quien llega de nuevas ve la presentación; quien ya juega, su rango y lo siguiente que hacer.
+  const newcomer = !events.tutorialDone && !Object.values(store).some(wasSolved);
+  const xDone = EXPRES.filter((e) => wasSolved(store[expresId(e)])).length;
+  const xNext = EXPRES.findIndex((e) => !wasSolved(store[expresId(e)]));
+  const xFrom = Math.max(0, Math.min(xNext < 0 ? 0 : xNext, EXPRES.length - 6));
   const featured = [
     ...FEATURED.map((id) => PUZZLES.find((p) => p.id === id)).filter(Boolean),
     ...PUZZLES,
   ].filter((p, i, arr) => p && arr.indexOf(p) === i).slice(0, 5) as typeof PUZZLES;
 
   return (
-    <div className="home">
+    <div className={`home${newcomer ? ' home--new' : ' home--back'}`}>
       <section className="hero">
         <div className="hero__text">
-          <p className="eyebrow">{PUZZLES.length} casos · 5 temporadas · gratis y en español</p>
+          <p className="eyebrow">{PUZZLES.length} casos · {EXPRES.length} exprés · uno nuevo cada día · gratis y en español</p>
           <h1 className="hero__title">
             Sudoku con <span className="hero__crime">asesinato</span>.
             <span className="hero__sub">Y con tus series favoritas.</span>
           </h1>
-          <p className="hero__lede">
-            Coloca a cada sospechoso en el plano sin repetir fila ni columna y averigua quién se quedó a solas con la víctima. No hace falta adivinar nada: todo sale con lógica.
-          </p>
-          <div className="row gap wrap">
-            {inProgress ? (
-              <button className="btn btn--primary btn--lg" onClick={() => navigate(`/caso/${inProgress.id}`)}>
-                <Icon name="play" size={18} /> Continuar: {inProgress.title}
-              </button>
-            ) : (
-              <button className="btn btn--primary btn--lg" onClick={() => navigate(`/caso/${firstOpen.id}`)}>
-                <Icon name="play" size={18} /> {solvedCount ? `Jugar el caso ${firstOpen.num}` : 'Empezar el primer caso'}
-              </button>
-            )}
-            {!solvedCount && !events.tutorialDone ? (
-              <button className="btn btn--lg" onClick={() => navigate('/tutorial')}><Icon name="hand" size={20} /> Aprende en 3 minutos</button>
-            ) : (
-              <button className="btn btn--lg" onClick={onHelp}><Icon name="help" size={20} /> Cómo se juega</button>
-            )}
+          {newcomer ? (
+            <p className="hero__lede">
+              Coloca a cada sospechoso en el plano sin repetir fila ni columna y averigua quién se quedó a solas con la víctima. No hace falta adivinar nada: todo sale con lógica.
+            </p>
+          ) : (
+            <RankStrip />
+          )}
+          <div className="row gap wrap hero__cta">
+            <button className="btn btn--primary btn--lg" onClick={() => navigate(up.route)}>
+              <Icon name="play" size={18} /> {up.label}
+            </button>
+            {newcomer
+              ? <button className="btn btn--lg" onClick={onHelp}><Icon name="help" size={20} /> Cómo se juega</button>
+              : up.kind !== 'expres' && xNext >= 0
+                ? <button className="btn btn--lg" onClick={() => navigate('/expres')}><span aria-hidden="true">⚡</span> Un exprés rápido</button>
+                : <button className="btn btn--lg" onClick={onHelp}><Icon name="help" size={20} /> Cómo se juega</button>}
           </div>
+          {newcomer && <p className="hero__hint">Tres minutos: te guío paso a paso en tu primer caso. Sin registrarte.</p>}
           {sala ? (
             <p className="pareja-nudge">
               <span aria-hidden="true">💘</span> Tienes una sala abierta ({sala}). <button className="linkish" onClick={() => navigate(`/sala/${sala}`)}>Volver a la sala</button>
@@ -71,21 +78,25 @@ export function Home({ onHelp, onSettings }: { onHelp: () => void; onSettings: (
               <span aria-hidden="true">💘</span> <strong>En pareja y en directo:</strong> <button className="linkish" onClick={() => abrirPareja()}>crear una sala</button> o <button className="linkish" onClick={() => abrirPareja({ unirme: true })}>entrar con un código</button>
             </p>
           )}
-          <div className="progress" aria-label={`${solvedCount} de ${PUZZLES.length} casos resueltos`}>
-            <div className="progress__bars">
-              {LEVELS.map((l) => {
-                const list = PUZZLES.filter((p) => p.level === l.level);
-                const done = list.filter((p) => wasSolved(prog(p.id))).length;
-                return (
-                  <span key={l.level} className="progress__bar" title={`${l.name}: ${done}/${list.length}`}>
-                    <span style={{ width: list.length ? `${(done / list.length) * 100}%` : 0, background: l.color }} />
-                  </span>
-                );
-              })}
-            </div>
-            <span className="progress__label"><strong>{solvedCount}</strong>/{PUZZLES.length} casos resueltos</span>
-          </div>
-          <AccountNudge />
+          {!newcomer && (
+            <>
+              <div className="progress" aria-label={`${solvedCount} de ${PUZZLES.length} casos resueltos`}>
+                <div className="progress__bars">
+                  {LEVELS.map((l) => {
+                    const list = PUZZLES.filter((p) => p.level === l.level);
+                    const done = list.filter((p) => wasSolved(prog(p.id))).length;
+                    return (
+                      <span key={l.level} className="progress__bar" title={`${l.name}: ${done}/${list.length}`}>
+                        <span style={{ width: list.length ? `${(done / list.length) * 100}%` : 0, background: l.color }} />
+                      </span>
+                    );
+                  })}
+                </div>
+                <span className="progress__label"><strong>{solvedCount}</strong>/{PUZZLES.length} casos · <strong>{xDone}</strong>/{EXPRES.length} exprés</span>
+              </div>
+              <AccountNudge />
+            </>
+          )}
         </div>
         <div className="hero__art" aria-hidden="true">
           {featured.map((p, k) => (
@@ -98,11 +109,30 @@ export function Home({ onHelp, onSettings }: { onHelp: () => void; onSettings: (
         </div>
       </section>
 
-      <DailyCard />
+      <Today />
+
+      {!newcomer && (
+        <section className="next-steps" aria-labelledby="next-steps-title">
+          <h2 id="next-steps-title" className="section-title section-title--sm">Tu siguiente paso</h2>
+          <Goals max={3} />
+        </section>
+      )}
+
+      <section className="expres-strip" aria-labelledby="expres-strip-title">
+        <div className="expres-tier__head">
+          <h2 id="expres-strip-title"><span className="expres-tier__size">2–8 min</span> Casos exprés</h2>
+          <p className="muted">Planos pequeños y pistas directas, sin suponer nada. El mejor sitio para empezar.</p>
+          <span className="season__count">{xDone}/{EXPRES.length}</span>
+        </div>
+        <div className="xgrid xgrid--strip">
+          {EXPRES.slice(xFrom, xFrom + 6).map((e, k) => <ExpresCard key={e.n} e={e} progress={store[expresId(e)]} next={xFrom + k === xNext} />)}
+        </div>
+        <button className="btn expres-strip__all" onClick={() => navigate('/expres')}>Ver los {EXPRES.length} casos exprés <Icon name="next" size={18} /></button>
+      </section>
 
       <section className="cases" id="casos">
         <div className="cases__head">
-          <h2 className="section-title">Elige un caso</h2>
+          <h2 className="section-title">Las temporadas</h2>
           <div className="tabs" role="tablist" aria-label="Filtrar por nivel">
             <button role="tab" aria-selected={filter === 0} className={filter === 0 ? 'is-on' : ''} onClick={() => setFilter(0)}>Todos</button>
             {LEVELS.map((l) => (
@@ -112,6 +142,9 @@ export function Home({ onHelp, onSettings }: { onHelp: () => void; onSettings: (
             ))}
           </div>
         </div>
+        {!solvedCount && xDone < 3 && (
+          <p className="cases__tip"><span aria-hidden="true">💡</span> Las temporadas son para detectives con rodaje: ya el primer caso pide encadenar deducciones y suponer. Si acabas de llegar, <button className="linkish" onClick={() => navigate('/expres')}>empieza por los casos exprés</button>.</p>
+        )}
         {LEVELS.filter((l) => !filter || l.level === filter).map((l) => {
           const list = PUZZLES.filter((p) => p.level === l.level);
           if (!list.length) return null;

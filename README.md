@@ -8,6 +8,8 @@ Churri-doku es un juego de lógica en español, inspirado en los rompecabezas ti
 
 ## Qué trae
 
+- **Casos exprés**: 64 partidas de 2 a 8 minutos en un rincón de cada plano (5×5, 6×6 y 7×7), con pistas directas y sin suponer nada. Son la rampa de entrada antes de la Temporada 1, y cada día hay un **exprés del día**.
+- **Rango de detective**: todo lo que se resuelve da puntos (más cuanto más difícil y con más estrellas), con ascensos de Aspirante a Leyenda de la comisaría y un «siguiente paso» siempre a la vista.
 - **64 casos en 5 temporadas** (Muy fácil, Fácil, Medio, Difícil y Experto), con 46 series y películas: Shrek, Los Simpson, Juego de Tronos, Vikingos, Marvel, Friends, Ataque a los Titanes, Aquí no hay quien viva, Los Serrano, Titanic, Los Bridgerton, Ocean's Eleven, The White Lotus, La Odisea… y segundas partes con otro lugar y otra víctima.
 - **Reglas del caso**, como en Murdoku: zonas solo para un grupo (los Targaryen, los pisos interiores, la primera clase del Titanic), zonas vacías o con un número exacto de personas, grupos que nunca coinciden y planos con más filas y columnas que personas.
 - **Solución única comprobada** por ordenador en todos los casos, y dificultad medida con un motor que razona como una persona.
@@ -23,6 +25,7 @@ Churri-doku es un juego de lógica en español, inspirado en los rompecabezas ti
 npm install
 npm run dev            # http://localhost:5173
 npx tsx scripts/validate.ts   # comprueba todos los casos y el final del libro (solución única, sin adivinar, nivel)
+npx tsx scripts/expres.ts check   # comprueba los casos exprés (la colección y los del día)
 npm run build && npx tsx scripts/pdf.ts   # web en dist/ y PDF en dist/downloads/
 ```
 
