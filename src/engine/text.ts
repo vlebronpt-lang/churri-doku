@@ -1,6 +1,7 @@
 import type { CaseRule, CharacterDef, Clue, Dir, Card, ObjectDef, Puzzle, RoomDef, UnaryClue } from './types';
 import { isUnary, unaryOk } from './clues';
 import { geo } from './puzzle';
+import { anyRuleForbids, isGeneralClue, shownRules } from './rules';
 
 /** Fragmento de texto con información para resaltar en el tablero. */
 export interface Seg {
@@ -260,38 +261,51 @@ function clueClauses(p: Puzzle, ch: CharacterDef, clue: Clue, o: TextOpts): Clau
 }
 
 /** Texto de las pistas de un personaje como lista de oraciones con fragmentos. */
-const idleCache = new WeakMap<Clue, boolean>();
+const idleCache = new WeakMap<CharacterDef, Set<Clue>>();
 /**
- * Una negación que no descarta ninguna casilla de las que dejan las demás pistas propias no dice nada
- * («Estaba en la Bodega. No estaba junto a un barril», sin ningún barril al lado en la Bodega): no se enseña.
- * La pista sigue en el caso (no cambia la solución ni la dificultad); solo se deja de leer.
+ * Partes de la pista de alguien que no dicen nada: lo que afirman ya se deduce de sus otras pistas propias.
+ * «Estaba en la Bodega. No estaba junto a un barril», sin ningún barril al lado en la Bodega: la segunda sobra.
+ * La pista sigue en el caso (no cambia la solución ni la dificultad); solo se deja de leer. Si dos partes dicen
+ * lo mismo, se queda la primera.
  */
-export function idleClue(p: Puzzle, ch: CharacterDef, clue: Clue): boolean {
-  if (clue.t !== 'not') return false;
-  const hit = idleCache.get(clue);
-  if (hit !== undefined) return hit;
-  const others = ch.clues.filter((c) => c !== clue && isUnary(c)) as UnaryClue[];
-  let idle = false;
-  if (others.length) {
+function idleClues(p: Puzzle, ch: CharacterDef): Set<Clue> {
+  const hit = idleCache.get(ch);
+  if (hit) return hit;
+  const idle = new Set<Clue>();
+  const k = p.cast.indexOf(ch);
+  const unary = ch.clues.filter((c) => isUnary(c)) as UnaryClue[];
+  if (k >= 0 && unary.length > 1) {
     const g = geo(p);
-    const cells = p.cells.filter((c) => c.occupiable && others.every((o) => unaryOk(p, g, o, c.i)));
-    idle = cells.length > 0 && cells.every((c) => !unaryOk(p, g, clue.c, c.i));
+    const open = p.cells.filter((c) => c.occupiable && !anyRuleForbids(p, k, c.i));
+    for (const clue of unary.slice().reverse()) {
+      const others = unary.filter((o) => o !== clue && !idle.has(o));
+      if (!others.length) continue;
+      const cells = open.filter((c) => others.every((o) => unaryOk(p, g, o, c.i)));
+      if (cells.length > 0 && cells.every((c) => unaryOk(p, g, clue, c.i))) idle.add(clue);
+    }
   }
-  idleCache.set(clue, idle);
+  idleCache.set(ch, idle);
   return idle;
 }
+export const idleClue = (p: Puzzle, ch: CharacterDef, clue: Clue) => idleClues(p, ch).has(clue);
 
 export function clueSentences(p: Puzzle, ch: CharacterDef, opts: TextOpts = {}): Seg[][] {
   const out: Seg[][] = [];
   const clues = ch.victim ? ([{ t: 'victim' }, ...ch.clues.filter((c) => c.t !== 'victim')] as Clue[]) : ch.clues;
+  const idle = idleClues(p, ch);
   for (const clue of clues) {
-    if (idleClue(p, ch, clue)) continue;
+    // Lo que vale para todo el caso se enseña con las reglas, no como pista de quien lo dice.
+    if (idle.has(clue) || isGeneralClue(clue)) continue;
     for (const cl of clueClauses(p, ch, clue, opts)) {
       const segs: Seg[] = [{ text: cl.verb + (cl.body.length ? ' ' : '') }, ...cl.body];
       // Sin doble punto si la frase acaba en un nombre abreviado («Tommy H.»).
       if (cl.body.length && !/[.!?…]$/.test(cl.body[cl.body.length - 1].text)) segs.push({ text: '.' });
       out.push(merge(segs));
     }
+  }
+  // Quien solo aportaba algo general se queda sin pista propia: se dice, para que no parezca que falta.
+  if (!out.length && ch.clues.some(isGeneralClue)) {
+    out.push([{ text: 'Sin pista propia: lo que vio vale para todos y está en las ' }, { text: 'reglas del caso', b: true }, { text: '.' }]);
   }
   return out;
 }
@@ -371,7 +385,7 @@ export function boardRuleSegs(p: Puzzle): Seg[] | null {
 
 /** Todas las reglas del caso, cada una como una frase. */
 export function caseRuleSegs(p: Puzzle): Seg[][] {
-  const out = p.rules.map((r) => ruleSegs(p, r));
+  const out = shownRules(p).map((r) => ruleSegs(p, r));
   const b = boardRuleSegs(p);
   if (b) out.unshift(b);
   return out;

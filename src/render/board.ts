@@ -1,6 +1,7 @@
 import { darken, gray, lighten, mix } from './color';
 import { FALLBACK, ICONS, INK, type Facing } from './icons';
 import { geo } from '../engine/puzzle';
+import { shownRules } from '../engine/rules';
 import type { FloorPattern, Puzzle } from '../engine/types';
 
 export const CELL = 100;
@@ -420,7 +421,7 @@ export function renderBoard(p: Puzzle, opts: BoardOpts = {}): string {
 /** Lo que dicen las reglas del caso sobre una zona, en pocas palabras (para su rótulo en el plano). */
 export function zoneNote(p: Puzzle, room: Puzzle['rooms'][number]): string {
   const notes: string[] = [];
-  for (const rule of p.rules) {
+  for (const rule of shownRules(p)) {
     if (rule.t === 'zoneOnly' && rule.rooms.includes(room.key)) notes.push(`solo ${p.groups[rule.group].only ?? p.groups[rule.group].label}`);
     if (rule.t === 'zoneCount' && rule.room === room.key) {
       const empty = { el: 'vacío', la: 'vacía', los: 'vacíos', las: 'vacías', '': 'vacía' }[room.article];

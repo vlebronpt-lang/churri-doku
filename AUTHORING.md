@@ -198,3 +198,9 @@ Los casos exprés no se escriben: salen de los planos de las temporadas con `scr
 - Una ventana vale si ninguna zona queda partida, todas tienen al menos tres casillas, hay tres o más zonas con sitio y variedad de objetos. Si cambias un plano de las temporadas, vuelve a pasar `check`: su exprés puede dejar de valer.
 - `npx tsx scripts/e2e-expres.ts [url] [--mobile] [--rapido]` prueba el camino de quien llega de nuevas, la colección entera, el exprés del día, la racha y el rango.
 
+## 10. Pistas que no son de nadie y pistas que no dicen nada
+
+- **«Nadie estuvo en tal zona» no es una pista de personaje.** El generador ya no la produce (`src/engine/facts.ts`); si un caso la necesita, va como regla del caso (`{ t: 'zoneCount', room, n: 0 }`). Los casos y los casos del día ya publicados que la llevan como pista (`roomEmpty`) la enseñan con las reglas: en el recuadro, en el rótulo de la zona y como primera pista de ayuda (`shownRules` en `src/engine/rules.ts`). Quien solo tenía esa pista aparece «sin pista propia».
+- **Una parte de una pista que no descarta nada no se enseña** (`idleClue` en `src/engine/text.ts`): «Estaba en la Bodega. No estaba junto a un barril», sin barriles al lado en la Bodega. El generador tampoco las produce ya, ni «en una esquina» cuando toda la zona son esquinas.
+- **Pistas de ayuda** (`src/game/hints.ts`): de lo que se puede deducir en cada momento se enseña lo más concreto (colocar, casillas que se pueden tachar, quien queda con muy pocas casillas) y, si no hay nada sencillo, una suposición. Los textos salen de `src/engine/logic.ts` en tres líneas: la pista citada, el razonamiento y la conclusión. Ahí solo se tocan textos: las eliminaciones miden la dificultad (`scripts/validate.ts`).
+

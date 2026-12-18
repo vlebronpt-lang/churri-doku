@@ -13,7 +13,7 @@ export const TECH_NAME: Record<string, string> = {
   cellForcedCol: 'Casilla obligada',
   pointing: 'Alineación',
   relation: 'Relación entre pistas',
-  room: 'Quién comparte zona',
+  room: 'Pistas que hablan de otras personas',
   subset: 'Filas o columnas reservadas',
   trial: 'Suposición descartada',
 };
@@ -97,7 +97,15 @@ export function HintPanel({ p, hint, onMore, onApply, onClose, onFeedback, onBac
     } else if (level === 2 || !target) {
       stepN = 2;
       title = TECH_NAME[d.tech] ?? 'La explicación';
-      body = <p>{d.text}</p>;
+      // La explicación llega en líneas: la pista citada, el razonamiento y, destacada, la conclusión.
+      const lines = d.text.split('\n').filter(Boolean);
+      body = (
+        <>
+          {lines.map((line, k) => (
+            <p key={k} className={k === 0 && /^(Pista|La pista|Regla del caso)[ :]/.test(line) ? 'hint__clue' : k === lines.length - 1 && lines.length > 1 ? 'hint__so' : undefined}>{line}</p>
+          ))}
+        </>
+      );
       if (d.place) apply = `Colocar ${withPrep('a', p.cast[d.place.k])}`;
       else if (res.xCells.length) apply = res.xCells.length === 1 ? 'Tachar esa casilla' : `Tachar esas ${res.xCells.length} casillas`;
       else if (res.zone) apply = `Marcar la zona: ${roomPhrase(p.rooms[res.zone.room], '')}`;

@@ -1,5 +1,7 @@
-import { applyPlace, initialState, nextDeduction, applyDeduction, contradiction, type Deduction, type LState } from '../engine/logic';
+import { applyPlace, initialState, nextDeduction, applyDeduction, contradiction, deductionsNow, type Deduction, type LState } from '../engine/logic';
 import { castIndex } from '../engine/clues';
+import { shownRules } from '../engine/rules';
+import { ruleText } from '../engine/text';
 import type { Puzzle } from '../engine/types';
 import type { BoardState } from '../state/progress';
 
@@ -110,8 +112,9 @@ export function computeHint(p: Puzzle, board: BoardState, memo: HintMemory = {})
   if (st.placed.every((x) => x >= 0)) return { kind: 'solved' };
   if (contradiction(p, st)) return { kind: 'stuck' };
   const free = p.cast.map((_, k) => k).filter((k) => st.placed[k] < 0);
-  // Si el paso no aparece con la búsqueda normal, se prueban todas las suposiciones posibles.
-  const d = nextDeduction(p, st, true) ?? nextDeduction(p, st, true, Infinity);
+  // De lo que se puede deducir ahora, se enseña lo más concreto. Si no hay nada sencillo, toca suponer
+  // (y si el paso no aparece con la búsqueda normal, se prueban todas las suposiciones posibles).
+  const d = generalRule(p, free, board, memo) ?? mostConcrete(p, st, free, board) ?? nextDeduction(p, st, true) ?? nextDeduction(p, st, true, Infinity);
   if (!d) return reveal(p, st, free);
   // Casillas que quedan descartadas para todas las personas sin colocar.
   const byCell = new Map<number, Set<number>>();
@@ -155,6 +158,68 @@ export function computeHint(p: Puzzle, board: BoardState, memo: HintMemory = {})
     leadsTo = { id: r.id, cell: r.cell };
   }
   return { kind: 'step', d, xCells, zone, notes, leadsTo };
+}
+
+/**
+ * Cuánto de concreto es un paso para quien pide ayuda: lo primero, colocar a alguien; después, lo que se puede marcar
+ * en el plano (casillas que no valen para nadie) o deja a alguien con muy pocas casillas. Un «le quedan 30 casillas»
+ * es cierto pero no ayuda: va lo último.
+ */
+function concreteness(p: Puzzle, st: LState, free: number[], board: BoardState, d: Deduction): number {
+  if (d.place) return 100;
+  // Las reglas del caso que descartan casillas sin más (zonas reservadas o vacías) son lo primero que se aplica.
+  if (d.tech === 'rule' && d.level === 1) return 95;
+  const byCell = new Map<number, Set<number>>();
+  for (const [k, i] of d.elim) (byCell.get(i) ?? byCell.set(i, new Set()).get(i)!).add(k);
+  let forAll = 0;
+  for (const [i, ks] of byCell) if (!free.some((k) => !ks.has(k) && st.cand[k][i]) && !board.xs[i] && board.placed[i] === undefined) forAll++;
+  if (forAll) return 90;
+  const who = [...new Set(d.elim.map(([k]) => k))];
+  if (d.tech === 'subset') return 70;
+  if (who.length !== 1) return 60;
+  const k = who[0];
+  const gone = new Set(d.elim.map(([, i]) => i));
+  const left: number[] = [];
+  st.cand[k].forEach((v, i) => { if (v && !gone.has(i)) left.push(i); });
+  if (left.length <= 2) return 85;
+  if (left.length <= 4) return 75;
+  if (new Set(left.map((i) => p.cells[i].room)).size === 1) return 65;
+  if (left.length <= 8) return 50;
+  return Math.max(1, 30 - left.length / 4);
+}
+
+/**
+ * Una zona que queda vacía por una pista general («Nadie estaba en el Comedor», que se enseña con las reglas del
+ * caso): el motor ya la da por sabida, pero a quien pide ayuda hay que decírselo una vez para que la tache.
+ */
+function generalRule(p: Puzzle, free: number[], board: BoardState, memo: HintMemory): Deduction | null {
+  if (!free.length) return null;
+  const told = new Set(memo[p.cast[free[0]].id] ?? []);
+  for (const rule of shownRules(p)) {
+    if (p.rules.includes(rule) || rule.t !== 'zoneCount' || rule.n !== 0) continue;
+    const R = p.roomByKey[rule.room];
+    const cells = p.cells.filter((c) => c.room === R && c.occupiable && !board.xs[c.i] && board.placed[c.i] === undefined).map((c) => c.i);
+    if (!cells.length || cells.every((i) => told.has(i))) continue;
+    const q = `«${ruleText(p, rule).replace(/\.$/, '')}»`;
+    return {
+      tech: 'rule', level: 1,
+      elim: free.flatMap((k) => cells.map((i) => [k, i] as [number, number])),
+      text: `Regla del caso: ${q}.\nAsí que ninguna de sus casillas vale para nadie: puedes tacharlas todas.`,
+      nudge: `Lee las reglas del caso: ${q}. ¿Qué casillas puedes descartar?`,
+      focus: { cells: [], chars: [], rows: [], cols: [], rooms: [R] },
+    };
+  }
+  return null;
+}
+
+/** El paso más concreto de los que se pueden deducir ahora sin suponer (a igualdad, el más fácil). */
+function mostConcrete(p: Puzzle, st: LState, free: number[], board: BoardState): Deduction | null {
+  let best: Deduction | null = null, bestScore = -1;
+  for (const d of deductionsNow(p, st)) {
+    const sc = concreteness(p, st, free, board, d);
+    if (sc > bestScore) { best = d; bestScore = sc; }
+  }
+  return best;
 }
 
 /** La persona sin colocar con menos opciones, en su casilla de la solución. */

@@ -57,7 +57,9 @@ export function factsFor(p: Puzzle, k: number, pos: number[]): Fact[] {
       add([{ t: 'beside', obj: o }], 1, p.objects[o].unique ? 9 : 7, 'beside');
       if (n >= 2) add([{ t: 'besideN', obj: o, n }], 4, 3, 'besideN');
     } else if (!objsHere.includes(o)) {
-      add([{ t: 'inRoom', room: roomKey }, { t: 'not', c: { t: 'beside', obj: o } }], 1, 5, 'inRoomNotBeside');
+      // «Estaba en la Bodega y no junto a un barril» solo dice algo si en la Bodega hay casillas libres junto a un barril.
+      const bites = g.roomCells[room].some((q) => p.cells[q].occupiable && besideGroups(p, g, q, o).size > 0);
+      if (bites) add([{ t: 'inRoom', room: roomKey }, { t: 'not', c: { t: 'beside', obj: o } }], 1, 5, 'inRoomNotBeside');
       add([{ t: 'not', c: { t: 'beside', obj: o } }], 4, 2, 'notBeside');
     }
   }
@@ -77,7 +79,8 @@ export function factsFor(p: Puzzle, k: number, pos: number[]): Fact[] {
   if (c + 1 < s) add([{ t: 'col', cols: [c, c + 1] }], 3, 2, 'col2');
   if (c - 1 >= 0) add([{ t: 'col', cols: [c - 1, c] }], 3, 2, 'col2');
   if (g.corner[me]) add([{ t: 'corner' }], 2, 4, 'corner');
-  if (g.corner[me]) add([{ t: 'inRoom', room: roomKey }, { t: 'corner' }], 2, 4, 'inRoomCorner');
+  // «En tal zona, en una esquina» solo dice algo si en la zona hay casillas libres que no son esquina.
+  if (g.corner[me] && g.roomCells[room].some((q) => p.cells[q].occupiable && !g.corner[q])) add([{ t: 'inRoom', room: roomKey }, { t: 'corner' }], 2, 4, 'inRoomCorner');
 
   // --- Relaciones ---
   pos.forEach((q, j) => {
@@ -144,12 +147,9 @@ export function factsFor(p: Puzzle, k: number, pos: number[]): Fact[] {
       }
     }
   }
-  // Habitaciones vacías (testimonio)
-  p.rooms.forEach((R) => {
-    // Si la zona vacía ya la dice una regla del caso, repetirla como pista no aporta nada.
-    if (p.rules.some((rl) => rl.t === 'zoneCount' && rl.n === 0 && rl.room === R.key)) return;
-    if (!pos.some((q) => p.cells[q].room === R.id)) add([{ t: 'roomEmpty', room: R.key }], 3, 2, 'roomEmpty');
-  });
+  // «Nadie estuvo en tal zona» ya no se genera como pista de un personaje: no habla de quien la da, sino de todo
+  // el caso (una jugadora lo señaló, con razón). Si hace falta, va como regla del caso (zoneCount con n = 0).
+  // Los casos ya publicados que la tienen la enseñan con las reglas (shownRules en rules.ts).
 
   // Quitar duplicados
   const seen = new Set<string>();

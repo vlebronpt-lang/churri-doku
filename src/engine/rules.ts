@@ -1,9 +1,27 @@
-import type { CaseRule, CharacterDef, Puzzle } from './types';
+import type { CaseRule, CharacterDef, Clue, Puzzle } from './types';
 
 // Reglas del caso: valen para todo el reparto y se comprueban aquí tanto en la solución como en el motor.
 // Este módulo no depende de clues.ts (clues.ts sí depende de él): el objeto de una casilla se mira a mano.
 
 export const inGroup = (ch: CharacterDef, group: string) => !!ch.groups?.includes(group);
+
+/** Pistas que no hablan de quien las da, sino de todo el caso («Nadie estuvo en la Cripta»). */
+export const isGeneralClue = (c: Clue) => c.t === 'roomEmpty';
+
+/**
+ * Las reglas del caso tal como se le enseñan al jugador: las del plano y, además, lo que alguna pista dice de todo
+ * el caso y no de quien la da. Para el motor esas pistas siguen siendo pistas (ni la solución ni la dificultad
+ * cambian); en pantalla y en papel van con las reglas, que es donde se buscan.
+ */
+export function shownRules(p: Puzzle): CaseRule[] {
+  const out = [...p.rules];
+  for (const ch of p.cast) {
+    for (const cl of ch.clues) {
+      if (cl.t === 'roomEmpty' && !out.some((r) => r.t === 'zoneCount' && r.n === 0 && r.room === cl.room)) out.push({ t: 'zoneCount', room: cl.room, n: 0 });
+    }
+  }
+  return out;
+}
 
 /** ¿La casilla i tiene el objeto `obj`? (lo que la regla entiende por «estar sobre él») */
 export function onObject(p: Puzzle, i: number, obj: string): boolean {

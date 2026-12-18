@@ -204,13 +204,19 @@ function count(a: Uint8Array): number {
 // Explicaciones: dónde puede estar alguien y por qué, dicho con casillas, filas y habitaciones
 // ---------------------------------------------------------------------------
 
-/** «está en F1·C5», «solo puede estar en F2·C3 o F4·C6», «tiene que estar en la Capilla»… */
+/** «está en F1·C5», «solo puede estar en F2·C3 o F4·C6», «tiene que estar en la Capilla»… o '' si aún puede estar en muchos sitios. */
 function whereIs(ctx: Ctx, st: LState, k: number): string {
   if (st.placed[k] >= 0) return `está en ${ctx.label(st.placed[k])}`;
   const C = list(st.cand[k]);
   if (C.length <= 4) return `solo puede estar en ${ctx.enum(C, true)}`;
-  if (new Set(C.map(ctx.roomOf)).size === 1) return `tiene que estar en ${ctx.room(C[0])}`;
-  return `puede estar en ${C.length} casillas`;
+  const rooms = [...new Set(C.map(ctx.roomOf))];
+  if (rooms.length === 1) return `tiene que estar en ${ctx.room(C[0])}`;
+  const rows = [...new Set(C.map(ctx.rowOf))].sort((x, y) => x - y), cols = [...new Set(C.map(ctx.colOf))].sort((x, y) => x - y);
+  if (rows.length <= 2) return `solo puede estar en ${lineList('fila', rows.map((r) => r + 1), true)}`;
+  if (cols.length <= 2) return `solo puede estar en ${lineList('columna', cols.map((c) => c + 1), true)}`;
+  if (rooms.length === 2) return `solo puede estar en ${rooms.map((R) => roomPhrase(ctx.p.rooms[R], '')).join(' o ')}`;
+  // Aún puede estar en muchos sitios: decir «en 41 casillas» no ayuda a nadie.
+  return '';
 }
 
 /**
@@ -236,15 +242,36 @@ function remaining(ctx: Ctx, kept: number[]): string {
   if (kept.length === 1) return `Solo le queda ${ctx.label(kept[0])} (${ctx.room(kept[0])}).`;
   if (kept.length <= 6) return `Le quedan ${ctx.enum(kept)}.`;
   if (new Set(kept.map(ctx.roomOf)).size === 1) return `Le quedan ${kept.length} casillas, todas en ${ctx.room(kept[0])}.`;
-  return `Le quedan ${kept.length} casillas: las tienes resaltadas en el plano.`;
+  return `Le quedan ${kept.length} casillas (resaltadas en el plano).`;
+}
+
+/** Dónde puede estar aún alguien, dicho en positivo y corto («las filas 5 o 6», «la Cocina o el Jardín»); null si no hay forma corta. */
+function keptRegion(ctx: Ctx, kept: number[]): string | null {
+  if (!kept.length) return null;
+  const rows = [...new Set(kept.map(ctx.rowOf))].sort((x, y) => x - y), cols = [...new Set(kept.map(ctx.colOf))].sort((x, y) => x - y);
+  const rooms = [...new Set(kept.map(ctx.roomOf))];
+  const opts: string[] = [];
+  if (rooms.length <= 2) opts.push(rooms.map((R) => roomPhrase(ctx.p.rooms[R], '')).join(' o '));
+  if (rows.length <= 2) opts.push(lineList('fila', rows.map((r) => r + 1), true));
+  if (cols.length <= 2) opts.push(lineList('columna', cols.map((c) => c + 1), true));
+  return opts.length ? opts.sort((x, y) => x.length - y.length)[0] : null;
 }
 
 /** Cierre de una explicación: qué casillas pierde k y cuáles le quedan. */
 function outcome(ctx: Ctx, k: number, gone: number[], kept: number[]): string {
-  const where = regionOf(ctx, gone, kept);
-  if (where) return `Por eso ${ctx.name(k)} no puede estar ${where}. ${remaining(ctx, kept)}`;
   const rest = remaining(ctx, kept);
-  return `Por eso, ${withPrep('a', ctx.p.cast[k])} ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`;
+  const lower = `${rest.charAt(0).toLowerCase()}${rest.slice(1)}`;
+  // Con pocas casillas, lo más claro es decir cuáles quedan.
+  if (kept.length > 0 && kept.length <= 4) return `Por eso, ${withPrep('a', ctx.p.cast[k])} ${lower}`;
+  const where = regionOf(ctx, gone, kept);
+  // Mejor «solo puede estar en las filas 5 o 6» que «no puede estar en las filas 1, 2, 3, 4, 7, 8 y 9».
+  const keep = keptRegion(ctx, kept);
+  if (keep && (!where || keep.length + 3 < where.length)) {
+    const extra = kept.length <= 6 ? ` ${rest}` : new Set(kept.map(ctx.roomOf)).size === 1 ? '' : ` Son ${kept.length} casillas (resaltadas en el plano).`;
+    return `Por eso ${ctx.name(k)} solo puede estar en ${keep}.${extra}`;
+  }
+  if (where) return `Por eso ${ctx.name(k)} no puede estar ${where}. ${rest}`;
+  return `Por eso, ${withPrep('a', ctx.p.cast[k])} ${lower}`;
 }
 
 /** «F2·C4 y F5·C4», «la columna 4», «la Capilla»… para un puñado de casillas. */
@@ -289,13 +316,13 @@ function whyNotText(ctx: Ctx, st: LState, k: number, qs: number[]): string {
   }
   const are = (l: number[]) => (l.length === 1 ? 'está' : 'están');
   if (qs.length > 8) {
-    const inLine = [...byRow.values(), ...byCol.values()].reduce((a, l) => a + l.length, 0);
+    // Con muchas casillas, contar cuántas caen por cada motivo solo marea: se dicen los motivos.
     const parts: string[] = [];
-    if (inLine) parts.push(`${inLine} ${inLine === 1 ? 'está en una fila o columna que ya tiene' : 'están en filas o columnas que ya tienen'} a alguien`);
-    if (nobody.length) parts.push(`${nobody.length} ya no ${nobody.length === 1 ? 'vale' : 'valen'} para nadie`);
-    if (other.length) parts.push(`${other.length} ${other.length === 1 ? 'la' : 'las'} descartan otras pistas`);
-    if (byRule.length) parts.push(`${byRule.length} ${byRule.length === 1 ? 'la' : 'las'} descartan las reglas del caso`);
-    return joinY(parts);
+    if (byRow.size || byCol.size) parts.push('están en filas o columnas que ya tienen a alguien');
+    if (nobody.length) parts.push('ya no valen para nadie');
+    if (other.length) parts.push('las descartan otras pistas');
+    if (byRule.length) parts.push('las descartan las reglas del caso');
+    return parts.length === 1 ? `las demás ${parts[0]}` : joinY(parts.map((t, n) => `${n === 0 ? 'unas' : 'otras'} ${t}`));
   }
   const parts: string[] = [];
   for (const [j, l] of byRow) parts.push(`${ctx.enum(l)} ${are(l)} en la fila ${ctx.de(j)}`);
@@ -477,7 +504,7 @@ function techSingle(ctx: Ctx, st: LState): Deduction | null {
     } else {
       const gone = own.filter((q) => q !== i);
       const start = hasClue
-        ? `Por su pista (${clueQ}), ${ctx.name(k)} podía estar en ${own.length <= 6 ? ctx.enum(own, true) : `${own.length} casillas`}`
+        ? `Por su pista (${clueQ}), ${ctx.name(k)} podía estar en ${own.length <= 6 ? ctx.enum(own, true) : 'varias casillas'}`
         : `En principio, ${ctx.name(k)} podía estar en cualquier casilla libre`;
       text = `${start}, pero ${whyNotText(ctx, st, k, gone)}. Solo le queda ${at}, así que está ahí.`;
       nudge = hasClue
@@ -695,15 +722,15 @@ function relRule(ctx: Ctx, clue: Clue, me: number, other: number, meOwns: boolea
     case 'aloneWith': {
       const rooms = [...new Set(O.map(ctx.roomOf))].map((R) => roomPhrase(ctx.p.rooms[R], ''));
       const at = rooms.length <= 3 ? `, así que solo puede estar en ${rooms.length === 1 ? rooms[0] : `${rooms.slice(0, -1).join(', ')} o ${rooms[rooms.length - 1]}`}` : '';
-      return `${Me} tiene que estar en la misma habitación que ${oth}${at}.`;
+      return `${Me} tiene que estar en la misma zona que ${oth}${at}.`;
     }
     case 'notSameRoom': {
       const rooms = [...new Set(O.map(ctx.roomOf))];
       const at = rooms.length === 1 ? `, así que no puede estar en ${roomPhrase(ctx.p.rooms[rooms[0]], '')}` : '';
-      return `${Me} no puede estar en la misma habitación que ${oth}${at}.`;
+      return `${Me} no puede estar en la misma zona que ${oth}${at}.`;
     }
     case 'adjacentTo':
-      return `${Me} tiene que estar en una casilla pegada a la ${ctx.de(other)}: justo encima, debajo o a un lado, y en la misma habitación.`;
+      return `${Me} tiene que estar en una casilla pegada a la ${ctx.de(other)}: justo encima, debajo o a un lado, y en la misma zona.`;
     case 'diagonal':
       return `${Me} tiene que estar en una de las diagonales que pasan por la casilla ${ctx.de(other)}.`;
     default:
@@ -737,9 +764,10 @@ function techRelation(ctx: Ctx, st: LState): Deduction | null {
       // ¿Ha pesado que no pueden compartir fila ni columna? (sin esa regla habría menos descartes)
       const loose = C.filter((i) => !O.some((q) => i !== q && (side === 0 ? pairOk(p, g, rel.clue, i, q) : pairOk(p, g, rel.clue, q, i)))).length;
       const lineNote = loose < elimCells.length ? ` Además, no puede compartir fila ni columna con ${ctx.name(other)}.` : '';
-      const where = `${ctx.Name(other)} ${whereIs(ctx, st, other)}.`;
+      const at = whereIs(ctx, st, other);
+      const where = at ? `${ctx.Name(other)} ${at}.` : '';
       const rule = relRule(ctx, rel.clue, me, other, side === 0, O);
-      const text = `Pista ${withPrep('de', owner)}: ${ct}. ${where} ${rule}${lineNote} ${outcome(ctx, me, elimCells, keep)}`;
+      const text = [`Pista ${withPrep('de', owner)}: ${ct}.`, where, `${rule}${lineNote}`, outcome(ctx, me, elimCells, keep)].filter(Boolean).join(' ');
       const nudge = st.placed[other] >= 0
         ? `${ctx.Name(other)} ya está en ${ctx.label(st.placed[other])} y la pista ${withPrep('de', owner)} dice ${ct}. ¿Dónde puede estar ${ctx.name(me)}?`
         : `La pista ${withPrep('de', owner)} dice ${ct}. Con las casillas que le quedan ${withPrep('a', p.cast[other])}, ¿dónde puede estar ${ctx.name(me)}?`;
@@ -756,16 +784,28 @@ function techRoom(ctx: Ctx, st: LState): Deduction | null {
   const { p, g, n } = ctx;
   const idx = castIndex(p);
   const roomName = (R: number) => roomPhrase(p.rooms[R], '');
+  // La pista que se está mirando (para que el empujón hable de ella y no de otra).
+  let cur: Clue | null = null;
+  const nudgeFor = (k: number): string => {
+    if (p.cast[k].victim || !cur || cur.t === 'victim') return `${ctx.Name(k)} estaba a solas con el asesino. ¿En qué zonas puede pasar eso con lo que ya sabes?`;
+    const q = quote(oneClue(p, k, cur));
+    switch (cur.t) {
+      case 'someoneAtOffset': return `Lee la pista ${ctx.de(k)}: ${q}. ¿Quién puede ser ese «alguien» y en qué casillas cabe?`;
+      case 'alone': return `Lee la pista ${ctx.de(k)}: ${q}. ¿En qué zonas podría estar sin nadie más?`;
+      case 'aloneWith': return `Lee la pista ${ctx.de(k)}: ${q}. ¿En qué zona pueden estar los dos sin nadie más?`;
+      case 'roomCount': return `Lee la pista ${ctx.de(k)}: ${q}. Cuenta: ¿en qué zonas cabe justo esa gente?`;
+      default: return `Lee la pista ${ctx.de(k)}: ${q}. ¿En qué zonas puede tener esa compañía?`;
+    }
+  };
   const mk = (k: number, elim: [number, number][], text: string, rooms: number[], extraChars: number[] = []): Deduction => ({
     tech: 'room', level: 3, elim, text,
-    nudge: p.cast[k].victim
-      ? `${ctx.Name(k)} estaba a solas con el asesino. ¿En qué habitaciones puede pasar eso con lo que ya sabes?`
-      : `La pista ${ctx.de(k)} habla de quién está en su habitación. ¿En qué habitaciones puede cumplirse?`,
+    nudge: nudgeFor(k),
     focus: { ...emptyFocus(), chars: [k, ...extraChars].map((j) => p.cast[j].id), rooms },
   });
   const certainIn = (j: number, R: number) => certainRoom(ctx, st, j) === R;
 
   for (const { k, clue } of ctx.roomClues) {
+    cur = clue;
     const ch = p.cast[k];
     const C = list(st.cand[k]);
     const kRoom = certainRoom(ctx, st, k);
@@ -846,8 +886,11 @@ function techRoom(ctx: Ctx, st: LState): Deduction | null {
             // Dónde puede estar ese «alguien»: casillas que cumplen la condición y en las que aún cabe otra persona.
             const targets = [...new Set(Array.from({ length: n }, (_, j) => j).filter((j) => j !== k && (!clue.g || p.cast[j].gender === clue.g))
               .flatMap((j) => list(st.cand[j])).filter((q) => !clue.cond || unaryOk(p, g, clue.cond, q)))].sort((a, b) => a - b);
+            // Dónde queda k respecto a esa persona (la pista dice hacia dónde está el «alguien»).
+            const side = clue.axis === 'row' ? (clue.dir === 'S' ? 'por encima' : 'por debajo') : (clue.dir === 'E' ? 'a la izquierda' : 'a la derecha');
+            const gap = `${numF(clue.n)} ${clue.axis === 'row' ? 'fila' : 'columna'}${clue.n === 1 ? '' : 's'}`;
             reasons.add(targets.length
-              ? `ese «alguien» solo puede estar en ${describeCells(ctx, targets)}, que es donde se cumple y aún cabe una persona`
+              ? `ese «alguien» solo puede estar en ${describeCells(ctx, targets)}, y ${ctx.name(k)} tiene que quedar exactamente ${gap} ${side} de esa persona`
               : 'nadie podría estar donde indica su pista');
           }
           break;
@@ -864,10 +907,12 @@ function techRoom(ctx: Ctx, st: LState): Deduction | null {
       let text: string;
       if (reasons.size > 2 && keepRooms.length && keepRooms.length <= 3) {
         const where = keepRooms.map((R) => roomName(R)).join(' o ');
-        text = `${ctext}. Si miras habitación por habitación, eso solo es posible si ${ctx.name(k)} está en ${where}: en las demás, ${[...reasons].slice(0, 2).join('; ')}${reasons.size > 2 ? '…' : '.'} ${remaining(ctx, keepCells)}`;
+        text = `${ctext}. Zona por zona, eso solo puede cumplirse si ${ctx.name(k)} está en ${where}. En las demás falla: por ejemplo, ${[...reasons][0]}. ${remaining(ctx, keepCells)}`;
       } else {
         const rs = [...reasons];
-        text = `${ctext}. Pero ${rs.slice(0, 3).join('; ')}${rs.length > 3 ? '…' : ''}. ${outcome(ctx, k, elimCells, keepCells)}`;
+        const why = `${rs.slice(0, 3).join('; ')}${rs.length > 3 ? '…' : ''}`;
+        // Con «alguien…» no hay contraste que marcar: se dice dónde cabe esa persona y ya.
+        text = `${ctext}. ${clue.t === 'someoneAtOffset' ? capFirst(why) : `Pero ${why}`}. ${outcome(ctx, k, elimCells, keepCells)}`;
       }
       return mk(k, elim, text, rooms);
     }
@@ -1033,8 +1078,8 @@ function techRuleZones(ctx: Ctx, st: LState): Deduction | null {
       const zone = joinY(rooms.map((R) => roomPhrase(p.rooms[R], '')));
       return {
         tech: 'rule', level: 1, elim,
-        text: `Regla del caso: ${q}. En este caso son ${joinY(members.map(ctx.name))}, así que nadie más puede estar en ${zone}.`,
-        nudge: `Lee las reglas del caso: ${q}. ¿Quién se queda fuera de ${zone}?`,
+        text: `Regla del caso: ${q}. En este caso ${members.length === 1 ? 'solo es' : 'son'} ${joinY(members.map(ctx.name))}, así que nadie más puede estar en ${zone}.`,
+        nudge: `Lee las reglas del caso: ${q}. ¿Quién se queda fuera ${zone.startsWith('el ') ? `del ${zone.slice(3)}` : `de ${zone}`}?`,
         focus: { ...emptyFocus(), rooms, chars: members.map((k) => p.cast[k].id) },
       };
     }
@@ -1294,6 +1339,20 @@ function techTrial(ctx: Ctx, st: LState, budget = 140, deadline = Infinity): Ded
   return null;
 }
 
+/**
+ * Las deducciones básicas disponibles ahora mismo (la primera que encuentra cada técnica), en el orden del motor.
+ * Solo sirve para elegir qué pista de ayuda enseñar; resolver y medir la dificultad siguen yendo por `nextDeduction`.
+ */
+export function deductionsNow(p: Puzzle, st: LState): Deduction[] {
+  const ctx = makeCtx(p);
+  const all = [
+    techRuleZones(ctx, st), techSingle(ctx, st), techLineSingle(ctx, st, 'row'), techLineSingle(ctx, st, 'col'),
+    techCellForced(ctx, st, 'row'), techCellForced(ctx, st, 'col'), techPointing(ctx, st), techRelation(ctx, st),
+    techRuleCount(ctx, st), techRoom(ctx, st), techSubset(ctx, st, 4),
+  ];
+  return all.filter((d): d is Deduction => !!d).map((d) => ({ ...d, text: tidy(d.text), nudge: d.nudge && tidy(d.nudge) }));
+}
+
 export function nextDeduction(p: Puzzle, st: LState, allowTrial = true, trialBudget = 140): Deduction | null {
   const ctx = makeCtx(p);
   const d = basicDeduction(ctx, st) ?? (allowTrial ? techTrial(ctx, st, trialBudget) : null);
@@ -1301,7 +1360,17 @@ export function nextDeduction(p: Puzzle, st: LState, allowTrial = true, trialBud
 }
 
 /** Quita el punto doble que queda tras un nombre abreviado («…con Tommy H..»). */
-const tidy = (t: string) => t.replace(/(?<!\.)\.\.(?!\.)/g, '.').replace(/…\./g, '…');
+/** Quita dobles puntos y parte la explicación en líneas: la pista citada, el razonamiento y la conclusión. */
+const tidy = (t: string) => {
+  let out = t.replace(/(?<!\.)\.\.(?!\.)/g, '.').replace(/…\./g, '…').replace(/ {2,}/g, ' ');
+  // 1) La pista citada (o «X es la víctima…»), en su propia línea.
+  out = out.replace(/^((?:Pista [^«\n]{1,60}|La pista [^«\n]{1,60}|Regla del caso): «[^»]+»\.|[^\n]{1,60}? es la víctima y estaba a solas con el asesino\.) /, '$1\n');
+  // 2) En las suposiciones, lo que pasaría después.
+  out = out.replace(/(ocupadas\.) (Entonces )/, '$1\n$2');
+  // 3) La conclusión (la primera que aparezca), aparte.
+  out = out.replace(/([.…»]) (Por eso|Así que|Como eso es imposible|Solo le queda|Le quedan|Entre l[oa]s (?:dos|tres|cuatro))\b/, '$1\n$2');
+  return out;
+};
 
 export interface LogicReport {
   solved: boolean;

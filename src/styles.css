@@ -2679,3 +2679,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   .tools-bar .tool--redo { display: none; }
   .tools-bar .tool--undo { flex: 1 1 auto; }
 }
+
+/* Explicación de una pista de ayuda en líneas: la pista citada, el razonamiento y la conclusión. */
+.hint__body p + p { margin-top: 6px; }
+.hint__body .hint__clue { padding-left: 9px; border-left: 3px solid var(--mustard); color: var(--ink-2); font-size: .94em; }
+.hint__body .hint__so { font-weight: 700; }
