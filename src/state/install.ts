@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { recordEvent } from './achievements';
 import { PUZZLES } from '../data/puzzles';
+import { artId, portraitPath } from '../engine/art';
 import { loadDailyIndex } from '../data/daily';
 
 /** Instalación de la app (PWA) y descarga para jugar sin conexión. */
@@ -45,18 +46,19 @@ export async function promptInstall(): Promise<boolean> {
 /** Lista de todo lo necesario para jugar sin conexión (imágenes y casos del día publicados). */
 export async function offlineUrls(): Promise<string[]> {
   const base = import.meta.env.BASE_URL;
-  const urls: string[] = [];
+  // Sin repetidos: las secuelas reutilizan retratos de su primer caso y cada archivo se pide una sola vez.
+  const urls = new Set<string>();
   for (const p of PUZZLES) {
-    urls.push(`${base}img/covers/${p.id}.webp`);
-    for (const ch of p.cast) urls.push(`${base}img/portraits/${p.id}/${ch.id}.webp`);
+    urls.add(`${base}img/covers/${artId(p)}.webp`);
+    for (const ch of p.cast) urls.add(`${base}img/portraits/${portraitPath(p, ch)}.webp`);
   }
-  urls.push(`${base}img/ui/desk.webp`, `${base}img/ui/files.webp`, `${base}img/ui/board.webp`);
+  for (const name of ['desk', 'files', 'board']) urls.add(`${base}img/ui/${name}.webp`);
   const idx = await loadDailyIndex();
   if (idx) {
-    urls.push(`${base}daily/index.json`);
-    for (const m of idx.months) urls.push(`${base}daily/${m}.json`);
+    urls.add(`${base}daily/index.json`);
+    for (const m of idx.months) urls.add(`${base}daily/${m}.json`);
   }
-  return urls;
+  return [...urls];
 }
 
 /** Pide al service worker que guarde todo. `onProgress` recibe (hechos, total). */
